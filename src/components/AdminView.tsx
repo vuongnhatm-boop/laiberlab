@@ -89,8 +89,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <button
             onClick={() => exportBM01Csv(registrations)}
             disabled={registrations.length === 0}
-            className="felt-btn inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta disabled:opacity-50 self-start md:self-auto"
+            className="felt-btn inline-flex items-center gap-2.5 px-6 py-3.5 bg-terracotta text-cream-light font-extrabold text-sm -rotate-1 self-start md:self-auto"
           >
+            <WoodenButton size={17} color="#E5A931" threadColor="#2B231D" />
             <Download className="w-4 h-4" />
             {lang === 'vi' ? 'Xuất CSV chuẩn BM01 (Excel)' : 'Export BM01 CSV (Excel)'}
           </button>

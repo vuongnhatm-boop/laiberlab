@@ -59,25 +59,28 @@ export const Navbar: React.FC<NavbarProps> = ({
         </button>
 
         {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-1.5 bg-stage-deep/65 p-1.5 rounded-full border border-dashed border-cream-light/20">
+        <nav className="hidden lg:flex items-center gap-2 bg-stage-deep/65 p-1.5 rounded-2xl border-2 border-dashed border-cream-light/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.28)]">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleNav(item.id)}
-                className={`relative px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-2 transition-all ${
+                className={`felt-nav-tab px-4 py-2 text-sm font-bold flex items-center gap-2 ${
                   active
-                    ? 'bg-cream-light text-espresso shadow-[0_3px_0_#CFC0A6]'
-                    : 'text-cream-light/85 hover:text-cream-light hover:bg-stage-soft/45'
+                    ? 'felt-nav-tab-active'
+                    : 'felt-nav-tab-idle text-cream-light/85 hover:text-cream-light hover:bg-stage-soft/45'
                 }`}
               >
+                {active && <WoodenButton size={14} color="#D25A43" threadColor="#FFF6E5" />}
                 {item.icon}
                 <span>{item.label[lang]}</span>
                 {item.badge !== undefined && (
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                      active ? 'bg-terracotta text-cream-light' : 'bg-mustard text-espresso'
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border border-dashed ${
+                      active
+                        ? 'bg-terracotta text-cream-light border-cream-light/60'
+                        : 'bg-mustard text-espresso border-espresso/30'
                     }`}
                   >
                     {item.badge}
@@ -90,9 +93,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right Controls */}
         <div className="flex items-center gap-2.5">
-          {/* Language Switch */}
+          {/* Language Switch — sewn two-button cloth toggle */}
           <div
-            className="flex items-center bg-stage-deep/80 p-1 rounded-full border border-cream-light/20"
+            className="flex items-center gap-1 bg-stage-deep/85 p-1 rounded-2xl border-2 border-dashed border-cream-light/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.28)]"
             role="group"
             aria-label="Language"
           >
@@ -100,9 +103,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={code}
                 onClick={() => onLangChange(code)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase transition-all ${
+                className={`px-2.5 py-1 rounded-xl text-xs font-extrabold uppercase transition-all ${
                   lang === code
-                    ? 'bg-mustard text-espresso shadow-sm'
+                    ? 'felt-btn bg-mustard text-espresso !border !border-espresso/20 !shadow-[0_3px_0_#9F6D10]'
                     : 'text-cream-light/70 hover:text-cream-light'
                 }`}
               >
@@ -113,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => handleNav('register')}
-            className="hidden sm:inline-flex lg:hidden items-center gap-1.5 px-3.5 py-2 rounded-full bg-terracotta text-cream-light text-xs font-bold shadow-[0_3px_0_#8F3524]"
+            className="hidden sm:inline-flex lg:hidden felt-btn items-center gap-1.5 px-4 py-2 rounded-2xl bg-terracotta text-cream-light text-xs font-bold"
           >
             <WoodenButton size={14} color="#E5A931" threadColor="#2B231D" />
             {lang === 'vi' ? 'Đăng ký' : 'Register'}

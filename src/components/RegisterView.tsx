@@ -479,8 +479,9 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
             </p>
             <button
               type="submit"
-              className="felt-btn inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-base shadow-felt-btn-terracotta"
+              className="felt-btn inline-flex items-center gap-2.5 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
             >
+              <WoodenButton size={19} color="#E5A931" threadColor="#2B231D" />
               <ClipboardCheck className="w-5 h-5" />
               {lang === 'vi' ? 'Gửi đăng ký giữ suất' : 'Submit Registration'}
             </button>

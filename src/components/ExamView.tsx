@@ -509,8 +509,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </div>
               <button
                 onClick={startExam}
-                className="felt-btn inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-base shadow-felt-btn-terracotta"
+                className="felt-btn inline-flex items-center gap-2.5 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
               >
+                <WoodenButton size={19} color="#E5A931" threadColor="#2B231D" />
                 {lang === 'vi' ? 'Bắt đầu làm bài' : 'Begin Session'}
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -834,7 +835,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => updateCurrentAnswer({ selectedIds: [opt.id] })}
-                      className={`w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
+                      className={`felt-option-card w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
                         chosen
                           ? 'bg-mustard-soft border-mustard shadow-felt-sm -translate-y-0.5'
                           : 'bg-cream/40 border-cream-edge hover:bg-cream'
@@ -875,7 +876,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                         const next = chosen ? selected.filter((i) => i !== opt.id) : [...selected, opt.id];
                         updateCurrentAnswer({ selectedIds: next });
                       }}
-                      className={`w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
+                      className={`felt-option-card w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
                         chosen
                           ? 'bg-sage-soft border-sage shadow-felt-sm -translate-y-0.5'
                           : 'bg-cream/40 border-cream-edge hover:bg-cream'

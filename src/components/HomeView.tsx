@@ -131,13 +131,13 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                     : 'Vietnam’s national AI arena by Viettel × IIG Vietnam (Pearson–Certiport) for high school students. Practice all 6 official question types and register your team today!'}
                 </p>
 
-                {/* Primary CTAs */}
-                <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                {/* Primary CTAs — Plush sewn felt puppet patch buttons */}
+                <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     onClick={() => onStartExam('genai')}
-                    className="felt-btn relative inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-base shadow-felt-btn-terracotta"
+                    className="felt-btn inline-flex items-center gap-2.5 px-7 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
                   >
-                    <span className="absolute inset-[4px] rounded-[12px] border border-dashed border-cream-light/45 pointer-events-none" />
+                    <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                     <Sparkles className="w-5 h-5" />
                     {lang === 'vi' ? 'Làm bài thi thử ngay' : 'Start Mock Exam'}
                     <ArrowRight className="w-4 h-4" />
@@ -145,11 +145,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
                   <button
                     onClick={() => onNavigate('register')}
-                    className="felt-btn relative inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-cream-light text-espresso font-bold text-base shadow-felt-btn-cream"
+                    className="felt-btn inline-flex items-center gap-2.5 px-7 py-4 bg-cream-light text-espresso font-extrabold text-base rotate-1"
                   >
-                    <span className="absolute inset-[4px] rounded-[12px] border border-dashed border-espresso/20 pointer-events-none" />
-                    <WoodenButton size={18} color="#24646B" threadColor="#FBF7F0" />
+                    <WoodenButton size={20} color="#24646B" threadColor="#FBF7F0" />
                     {lang === 'vi' ? 'Đăng ký thi tại trường' : 'Register at School'}
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
 
@@ -473,8 +473,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
               <button
                 onClick={() => onStartExam('genai')}
-                className="felt-btn mt-6 inline-flex items-center justify-center gap-2 w-full sm:w-auto self-start px-6 py-3 rounded-2xl bg-mustard text-espresso font-bold text-sm shadow-felt-btn-mustard"
+                className="felt-btn mt-6 inline-flex items-center justify-center gap-2.5 w-full sm:w-auto self-start px-6 py-3.5 bg-mustard text-espresso font-extrabold text-sm -rotate-1"
               >
+                <WoodenButton size={16} color="#24646B" threadColor="#FBF7F0" />
                 {lang === 'vi' ? 'Luyện thi Gen AI ngay' : 'Practice Gen AI Track'}
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -508,8 +509,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
               <button
                 onClick={() => onStartExam('ai-its')}
-                className="felt-btn mt-6 inline-flex items-center justify-center gap-2 w-full sm:w-auto self-start px-6 py-3 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
+                className="felt-btn mt-6 inline-flex items-center justify-center gap-2.5 w-full sm:w-auto self-start px-6 py-3.5 bg-terracotta text-cream-light font-extrabold text-sm rotate-1"
               >
+                <WoodenButton size={16} color="#E5A931" threadColor="#2B231D" />
                 {lang === 'vi' ? 'Luyện thi AI–ITS ngay' : 'Practice AI–ITS Track'}
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -577,11 +579,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                     ? 'Mỗi trường THPT nhận tối đa 500 bài thi miễn phí và cử tối đa 15 nhóm dự Vòng loại Quốc gia. Giáo viên phụ trách có thể xuất ngay tệp CSV chuẩn BM01 từ tab Quản trị.'
                     : 'Each high school receives up to 500 free seats and nominates up to 15 teams for the National Qualifier. Teachers can export BM01-ready CSV rosters in one click.'}
                 </p>
-                <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     onClick={() => onNavigate('register')}
-                    className="felt-btn px-6 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-sm sm:text-base shadow-felt-btn-terracotta inline-flex items-center gap-2"
+                    className="felt-btn px-7 py-4 bg-terracotta text-cream-light font-extrabold text-sm sm:text-base inline-flex items-center gap-2.5 -rotate-1"
                   >
+                    <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
                     {lang === 'vi' ? 'Đăng ký cá nhân / nhóm' : 'Register Solo / Team'}
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -589,7 +592,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                     href={COMPETITION_FACTS.webinarUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="felt-btn px-5 py-3.5 rounded-2xl bg-stage-mid text-cream-light border border-dashed border-cream-light/35 font-semibold text-sm inline-flex items-center gap-2"
+                    className="felt-btn px-6 py-4 bg-stage-mid text-cream-light font-bold text-sm inline-flex items-center gap-2 rotate-1"
                   >
                     {lang === 'vi' ? 'Link Hội thảo BTC' : 'Official Webinar Link'}
                     <ExternalLink className="w-4 h-4" />
