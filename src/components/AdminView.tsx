@@ -1,0 +1,322 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import { COMPETITION_FACTS } from '../data/competition';
+import { exportBM01Csv, saveRegistrations } from '../lib/storage';
+import type { ExamAttempt, Lang, RegistrationRecord } from '../types';
+import { StitchedBadge, WoodenButton } from './FeltPrimitives';
+
+interface AdminViewProps {
+  lang: Lang;
+  registrations: RegistrationRecord[];
+  attempts: ExamAttempt[];
+  onRegistrationsChange: (records: RegistrationRecord[]) => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({
+  lang,
+  registrations,
+  attempts,
+  onRegistrationsChange,
+}) => {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'verified' | 'qualified'>('all');
+
+  const totalStudents = useMemo(
+    () => registrations.reduce((sum, r) => sum + r.members.length, 0),
+    [registrations]
+  );
+  const teamCount = useMemo(
+    () => registrations.filter((r) => r.type === 'team').length,
+    [registrations]
+  );
+  const passedAttempts = useMemo(
+    () => attempts.filter((a) => a.passed).length,
+    [attempts]
+  );
+  const seatPercent = Math.min(100, Math.round((totalStudents / COMPETITION_FACTS.maxPerSchool) * 100));
+
+  const filtered = useMemo(() => {
+    return registrations.filter((r) => {
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return (
+        r.id.toLowerCase().includes(q) ||
+        (r.teamName ?? '').toLowerCase().includes(q) ||
+        r.schoolName.toLowerCase().includes(q) ||
+        r.members.some(
+          (m) => m.fullName.toLowerCase().includes(q) || m.className.toLowerCase().includes(q)
+        )
+      );
+    });
+  }, [registrations, query, statusFilter]);
+
+  const setStatus = (id: string, status: RegistrationRecord['status']) => {
+    const next = registrations.map((r) => (r.id === id ? { ...r, status } : r));
+    saveRegistrations(next);
+    onRegistrationsChange(next);
+  };
+
+  const removeRecord = (id: string) => {
+    const next = registrations.filter((r) => r.id !== id);
+    saveRegistrations(next);
+    onRegistrationsChange(next);
+  };
+
+  return (
+    <section className="felt-surface-cream min-h-[calc(100vh-72px)] py-10 lg:py-14">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <StitchedBadge bg="bg-stage" text="text-cream-light" tilt="-rotate-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-mustard" />
+              {lang === 'vi' ? 'Bảng quản trị giáo viên phụ trách' : 'Teacher / School BTC Dashboard'}
+            </StitchedBadge>
+            <h1 className="font-display font-bold text-3xl sm:text-4xl text-espresso mt-2">
+              {lang === 'vi' ? 'Quản lý danh sách & Xuất BM01' : 'Roster Management & BM01 Export'}
+            </h1>
+          </div>
+
+          <button
+            onClick={() => exportBM01Csv(registrations)}
+            disabled={registrations.length === 0}
+            className="felt-btn inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta disabled:opacity-50 self-start md:self-auto"
+          >
+            <Download className="w-4 h-4" />
+            {lang === 'vi' ? 'Xuất CSV chuẩn BM01 (Excel)' : 'Export BM01 CSV (Excel)'}
+          </button>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-cream-light rounded-2xl p-5 shadow-felt-sm stitched-card space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-espresso-muted uppercase">
+                {lang === 'vi' ? 'Tổng thí sinh' : 'Total Students'}
+              </span>
+              <Users className="w-4 h-4 text-stage" />
+            </div>
+            <div className="font-display font-bold text-3xl text-espresso tabular-nums">
+              {totalStudents} <span className="text-base text-espresso-light font-medium">/ 500</span>
+            </div>
+            <div className="h-2 rounded-full bg-cream-warm overflow-hidden">
+              <div className="h-full bg-stage rounded-full" style={{ width: `${Math.max(4, seatPercent)}%` }} />
+            </div>
+          </div>
+
+          <div className="bg-cream-light rounded-2xl p-5 shadow-felt-sm stitched-card space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-espresso-muted uppercase">
+                {lang === 'vi' ? 'Nhóm đủ 3–5 HS' : 'Full Teams (3–5)'}
+              </span>
+              <WoodenButton size={16} color="#E5A931" threadColor="#2B231D" />
+            </div>
+            <div className="font-display font-bold text-3xl text-terracotta tabular-nums">
+              {teamCount} <span className="text-base text-espresso-light font-medium">/ 15</span>
+            </div>
+            <div className="text-[11px] text-espresso-muted">
+              {lang === 'vi' ? 'Chỉ tiêu tối đa dự Vòng 2/trường' : 'Max Round 2 teams/school'}
+            </div>
+          </div>
+
+          <div className="bg-cream-light rounded-2xl p-5 shadow-felt-sm stitched-card space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-espresso-muted uppercase">
+                {lang === 'vi' ? 'Lượt thi thử đã lưu' : 'Mock Attempts'}
+              </span>
+              <CheckCircle2 className="w-4 h-4 text-sage" />
+            </div>
+            <div className="font-display font-bold text-3xl text-espresso tabular-nums">{attempts.length}</div>
+            <div className="text-[11px] text-espresso-muted">
+              {lang === 'vi' ? `${passedAttempts} lượt đạt ≥ 700/1000 điểm` : `${passedAttempts} passed ≥ 700/1000`}
+            </div>
+          </div>
+
+          <div className="bg-stage text-cream-light rounded-2xl p-5 shadow-felt-sm stitched-card-light space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-mustard uppercase">
+                {lang === 'vi' ? 'Hạn nộp BM01' : 'BM01 Deadline'}
+              </span>
+              <Trophy className="w-4 h-4 text-mustard" />
+            </div>
+            <div className="font-display font-bold text-2xl text-cream-light">10/01/2027</div>
+            <div className="text-[11px] text-cream-light/75">
+              {lang === 'vi' ? 'Gửi tới Aiorbehind@iigvietnam.edu.vn' : 'Email Aiorbehind@iigvietnam.edu.vn'}
+            </div>
+          </div>
+        </div>
+
+        {/* Search & Filter */}
+        <div className="bg-cream-light rounded-[26px] p-5 sm:p-6 shadow-felt stitched-card space-y-5">
+          <div className="flex flex-col sm:flex-row gap-3 justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-espresso-light absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={lang === 'vi' ? 'Tìm theo mã, tên nhóm, học sinh, lớp...' : 'Search ID, team, student, class...'}
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-cream/60 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 bg-cream-warm p-1 rounded-full">
+              {(
+                [
+                  ['all', { vi: 'Tất cả', en: 'All' }],
+                  ['pending', { vi: 'Chờ duyệt', en: 'Pending' }],
+                  ['verified', { vi: 'Đã duyệt', en: 'Verified' }],
+                  ['qualified', { vi: 'Đủ ĐK V2', en: 'Round 2' }],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setStatusFilter(key)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                    statusFilter === key ? 'bg-stage text-cream-light' : 'text-espresso-muted hover:text-espresso'
+                  }`}
+                >
+                  {label[lang]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Registrations Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[760px]">
+              <thead>
+                <tr className="border-b-2 border-dashed border-espresso/15 text-[11px] uppercase tracking-wider text-espresso-muted">
+                  <th className="py-3 pr-3">{lang === 'vi' ? 'Mã / Hình thức' : 'ID / Type'}</th>
+                  <th className="py-3 px-3">{lang === 'vi' ? 'Nhóm & Thành viên' : 'Team & Members'}</th>
+                  <th className="py-3 px-3">{lang === 'vi' ? 'Trường / Tỉnh' : 'School / City'}</th>
+                  <th className="py-3 px-3">{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
+                  <th className="py-3 pl-3 text-right">{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-dashed divide-espresso/10 text-sm">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-espresso-muted">
+                      {lang === 'vi' ? 'Chưa có hồ sơ đăng ký phù hợp.' : 'No matching registrations found.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((rec) => (
+                    <tr key={rec.id} className="hover:bg-cream/50 align-top">
+                      <td className="py-4 pr-3">
+                        <div className="font-mono font-bold text-xs text-stage">{rec.id}</div>
+                        <span
+                          className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            rec.type === 'team' ? 'bg-mustard-soft text-espresso' : 'bg-denim-soft text-denim-dark'
+                          }`}
+                        >
+                          {rec.type === 'team'
+                            ? `${lang === 'vi' ? 'Nhóm' : 'Team'} (${rec.members.length} HS)`
+                            : lang === 'vi'
+                            ? 'Cá nhân'
+                            : 'Solo'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-3">
+                        {rec.teamName && (
+                          <div className="font-bold text-espresso mb-1">{rec.teamName}</div>
+                        )}
+                        <ul className="space-y-0.5 text-xs text-espresso-muted">
+                          {rec.members.map((m, i) => (
+                            <li key={i}>
+                              <strong className="text-espresso">{m.fullName}</strong> ({m.className}) · {m.preferredLang.toUpperCase()}
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                      <td className="py-4 px-3 text-xs text-espresso-muted">
+                        <div className="font-semibold text-espresso">{rec.schoolName}</div>
+                        <div>{rec.province}</div>
+                        {rec.advisorName && <div className="mt-1 italic">GV: {rec.advisorName}</div>}
+                      </td>
+                      <td className="py-4 px-3">
+                        <select
+                          value={rec.status}
+                          onChange={(e) => setStatus(rec.id, e.target.value as RegistrationRecord['status'])}
+                          className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
+                            rec.status === 'qualified'
+                              ? 'bg-sage-soft border-sage text-sage-dark'
+                              : rec.status === 'verified'
+                              ? 'bg-mustard-soft border-mustard text-espresso'
+                              : 'bg-cream border-cream-edge text-espresso-muted'
+                          }`}
+                        >
+                          <option value="pending">{lang === 'vi' ? 'Chờ duyệt' : 'Pending'}</option>
+                          <option value="verified">{lang === 'vi' ? 'Đã duyệt' : 'Verified'}</option>
+                          <option value="qualified">{lang === 'vi' ? 'Đủ ĐK Vòng 2' : 'Round 2 Ready'}</option>
+                        </select>
+                      </td>
+                      <td className="py-4 pl-3 text-right">
+                        <button
+                          onClick={() => removeRecord(rec.id)}
+                          className="p-2 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors"
+                          title={lang === 'vi' ? 'Xóa hồ sơ' : 'Delete record'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Recent Mock Exam Attempts */}
+        <div className="bg-cream-light rounded-[26px] p-5 sm:p-6 shadow-felt stitched-card space-y-4">
+          <h2 className="font-display font-bold text-xl text-espresso">
+            {lang === 'vi' ? 'Lịch sử thi thử gần đây (trên thiết bị này)' : 'Recent Mock Exam History (this device)'}
+          </h2>
+          {attempts.length === 0 ? (
+            <p className="text-sm text-espresso-muted">
+              {lang === 'vi'
+                ? 'Chưa có lượt thi thử nào. Học sinh vào tab “Thi thử AI” để luyện tập và lưu điểm tại đây!'
+                : 'No mock exam attempts yet. Students can take a test in “Mock Exam” to record scores here!'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {attempts.slice(0, 9).map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-2xl bg-cream/70 border border-cream-edge p-4 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="font-bold text-sm text-espresso">{a.studentName}</div>
+                    <div className="text-xs text-espresso-muted">
+                      {a.className} · {a.track === 'genai' ? 'Gen AI' : 'AI–ITS'} · {a.mode}
+                    </div>
+                    <div className="text-[11px] text-espresso-light mt-0.5">
+                      {new Date(a.completedAt).toLocaleString('vi-VN')}
+                    </div>
+                  </div>
+                  <div
+                    className={`px-3 py-1.5 rounded-xl font-display font-bold text-lg tabular-nums shrink-0 ${
+                      a.passed ? 'bg-sage text-cream-light' : 'bg-terracotta-soft text-terracotta-dark'
+                    }`}
+                  >
+                    {a.scoreOutOf1000}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};

@@ -1,0 +1,120 @@
+export type Lang = 'vi' | 'en';
+export type ActiveTab = 'home' | 'exam' | 'register' | 'admin';
+export type TrackId = 'genai' | 'ai-its';
+export type QuestionType = 'single' | 'multi' | 'true_false' | 'order' | 'match' | 'visual';
+
+export interface LocalizedText {
+  vi: string;
+  en: string;
+}
+
+export interface DomainInfo {
+  id: string;
+  track: TrackId;
+  index: number;
+  title: LocalizedText;
+  shortTitle: LocalizedText;
+  color: string;
+  weightPercent: number;
+  description: LocalizedText;
+}
+
+export interface QuestionOption {
+  id: string;
+  text: LocalizedText;
+  visualKey?: string;
+}
+
+export interface TrueFalseStatement {
+  id: string;
+  text: LocalizedText;
+  correct: boolean;
+}
+
+export interface OrderStep {
+  id: string;
+  text: LocalizedText;
+}
+
+export interface MatchPair {
+  id: string;
+  prompt: LocalizedText;
+  target: LocalizedText;
+}
+
+export interface ExamQuestion {
+  id: string;
+  track: TrackId;
+  domainId: string;
+  type: QuestionType;
+  difficulty: 'easy' | 'medium' | 'hard';
+  prompt: LocalizedText;
+  options?: QuestionOption[];
+  correctIds?: string[];
+  statements?: TrueFalseStatement[];
+  orderedSteps?: OrderStep[];
+  matchPairs?: MatchPair[];
+  explanation: LocalizedText;
+}
+
+export interface UserAnswer {
+  selectedIds?: string[];
+  trueFalseMap?: Record<string, boolean>;
+  orderedIds?: string[];
+  matchMap?: Record<string, string>;
+  flagged?: boolean;
+}
+
+export interface DomainScoreBreakdown {
+  domainId: string;
+  correct: number;
+  total: number;
+  percent: number;
+}
+
+export interface ExamAttempt {
+  id: string;
+  studentName: string;
+  className: string;
+  schoolName: string;
+  track: TrackId;
+  lang: Lang;
+  mode: 'practice' | 'exam';
+  scoreOutOf1000: number;
+  correctCount: number;
+  totalQuestions: number;
+  durationSeconds: number;
+  passed: boolean;
+  completedAt: string;
+  domainScores: DomainScoreBreakdown[];
+  answers: Record<string, UserAnswer>;
+  questionIds: string[];
+}
+
+export interface RegistrationMember {
+  fullName: string;
+  dob: string;
+  className: string;
+  idNumber: string;
+  email: string;
+  phone: string;
+  preferredLang: Lang;
+  role: 'leader' | 'member';
+}
+
+export interface RegistrationRecord {
+  id: string;
+  createdAt: string;
+  type: 'team' | 'individual';
+  teamName?: string;
+  schoolName: string;
+  province: string;
+  advisorName?: string;
+  advisorPhone?: string;
+  parentConsent: boolean;
+  dataConsent: boolean;
+  status: 'pending' | 'verified' | 'qualified';
+  latestScore?: number;
+  members: RegistrationMember[];
+  notes?: string;
+}
