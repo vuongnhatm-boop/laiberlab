@@ -89,6 +89,8 @@ export interface ExamAttempt {
   domainScores: DomainScoreBreakdown[];
   answers: Record<string, UserAnswer>;
   questionIds: string[];
+  ownerUid?: string;
+  ownerEmail?: string;
 }
 
 export interface RegistrationMember {
@@ -117,4 +119,6 @@ export interface RegistrationRecord {
   latestScore?: number;
   members: RegistrationMember[];
   notes?: string;
+  ownerUid?: string;
+  ownerEmail?: string;
 }

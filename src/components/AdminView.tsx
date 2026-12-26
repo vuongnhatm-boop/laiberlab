@@ -9,12 +9,19 @@ import {
   Users,
 } from 'lucide-react';
 import { COMPETITION_FACTS } from '../data/competition';
+import {
+  deleteRegistrationCloud,
+  isFirebaseConfigured,
+  updateRegistrationStatusCloud,
+  type FirebaseUser,
+} from '../lib/firebase';
 import { exportBM01Csv, saveRegistrations } from '../lib/storage';
 import type { ExamAttempt, Lang, RegistrationRecord } from '../types';
 import { StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface AdminViewProps {
   lang: Lang;
+  user?: FirebaseUser | null;
   registrations: RegistrationRecord[];
   attempts: ExamAttempt[];
   onRegistrationsChange: (records: RegistrationRecord[]) => void;
@@ -22,6 +29,7 @@ interface AdminViewProps {
 
 export const AdminView: React.FC<AdminViewProps> = ({
   lang,
+  user = null,
   registrations,
   attempts,
   onRegistrationsChange,
@@ -62,12 +70,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const setStatus = (id: string, status: RegistrationRecord['status']) => {
     const next = registrations.map((r) => (r.id === id ? { ...r, status } : r));
     saveRegistrations(next);
+    if (isFirebaseConfigured && user) {
+      updateRegistrationStatusCloud(id, status).catch((err) =>
+        console.warn('Firestore status update skipped:', err)
+      );
+    }
     onRegistrationsChange(next);
   };
 
   const removeRecord = (id: string) => {
     const next = registrations.filter((r) => r.id !== id);
     saveRegistrations(next);
+    if (isFirebaseConfigured && user) {
+      deleteRegistrationCloud(id).catch((err) =>
+        console.warn('Firestore delete skipped:', err)
+      );
+    }
     onRegistrationsChange(next);
   };
 
@@ -84,6 +102,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <h1 className="font-display font-bold text-3xl sm:text-4xl text-espresso mt-2">
               {lang === 'vi' ? 'Quản lý danh sách & Xuất BM01' : 'Roster Management & BM01 Export'}
             </h1>
+            <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border border-dashed bg-cream-light border-espresso/25 text-espresso-muted">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isFirebaseConfigured ? 'bg-sage' : 'bg-mustard'
+                }`}
+              />
+              {isFirebaseConfigured
+                ? lang === 'vi'
+                  ? `Firebase Cloud đang bật${user ? ` · ${user.email}` : ' (hãy đăng nhập Google Admin)'}`
+                  : `Firebase Cloud active${user ? ` · ${user.email}` : ' (sign in as Admin)'}`
+                : lang === 'vi'
+                  ? 'Chế độ lưu cục bộ · Chưa gắn VITE_FIREBASE_* env'
+                  : 'Local mode · VITE_FIREBASE_* env not set yet'}
+            </div>
           </div>
 
           <button

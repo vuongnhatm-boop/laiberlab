@@ -1,10 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { AdminView } from './components/AdminView';
 import { ExamView } from './components/ExamView';
 import { HomeView } from './components/HomeView';
 import { Navbar } from './components/Navbar';
 import { RegisterView } from './components/RegisterView';
-import { loadAttempts, loadRegistrations } from './lib/storage';
+import {
+  fetchAttemptsCloud,
+  fetchRegistrationsCloud,
+  isFirebaseConfigured,
+  saveAttemptCloud,
+  signInWithGoogle,
+  signOutUser,
+  subscribeAuth,
+  type FirebaseUser,
+} from './lib/firebase';
+import { loadAttempts, loadRegistrations, saveRegistrations } from './lib/storage';
 import type { ActiveTab, ExamAttempt, Lang, RegistrationRecord, TrackId } from './types';
 
 export default function App() {
@@ -15,11 +26,80 @@ export default function App() {
     loadRegistrations()
   );
   const [attempts, setAttempts] = useState<ExamAttempt[]>(() => loadAttempts());
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeAuth(async (nextUser) => {
+      setUser(nextUser);
+      if (!isFirebaseConfigured || !nextUser) return;
+      try {
+        const [cloudRegs, cloudAtts] = await Promise.all([
+          fetchRegistrationsCloud(),
+          fetchAttemptsCloud(),
+        ]);
+        if (cloudRegs.length > 0) {
+          setRegistrations(cloudRegs);
+          saveRegistrations(cloudRegs);
+        }
+        if (cloudAtts.length > 0) {
+          setAttempts(cloudAtts);
+        }
+      } catch (err) {
+        console.warn('Firestore sync skipped:', err);
+      }
+    });
+    return unsub;
+  }, []);
+
+  const handleGoogleLogin = async () => {
+    if (!isFirebaseConfigured) {
+      setNotice(
+        lang === 'vi'
+          ? 'Chưa gắn biến môi trường Firebase (VITE_FIREBASE_*) trên Vercel hoặc .env.local. Hãy xem hướng dẫn trong .env.example & firestore.rules để bật Google Sign-In live.'
+          : 'Firebase env vars (VITE_FIREBASE_*) are not set yet. Add them in Vercel Project Settings or .env.local to enable live Google Sign-In.'
+      );
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const signedIn = await signInWithGoogle();
+      setNotice(
+        lang === 'vi'
+          ? `Đã đăng nhập Google: ${signedIn.displayName || signedIn.email}`
+          : `Signed in as ${signedIn.displayName || signedIn.email}`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setNotice(
+        lang === 'vi'
+          ? `Không thể đăng nhập Google: ${msg}`
+          : `Google Sign-In failed: ${msg}`
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOutUser();
+    setNotice(lang === 'vi' ? 'Đã đăng xuất khỏi tài khoản Google.' : 'Signed out of Google.');
+  };
 
   const handleStartExam = (track: TrackId) => {
     setExamTrack(track);
     setActiveTab('exam');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAttemptSaved = (attempt: ExamAttempt) => {
+    setAttempts(loadAttempts());
+    if (isFirebaseConfigured && user) {
+      saveAttemptCloud(attempt, user).catch((err) =>
+        console.warn('Failed to save attempt to Firestore:', err)
+      );
+    }
   };
 
   return (
@@ -30,7 +110,24 @@ export default function App() {
         lang={lang}
         onLangChange={setLang}
         registrationCount={registrations.length}
+        user={user}
+        authLoading={authLoading}
+        onGoogleLogin={handleGoogleLogin}
+        onLogout={handleLogout}
       />
+
+      {notice && (
+        <div className="bg-mustard-soft border-b-2 border-dashed border-mustard px-4 py-2.5 text-center text-xs sm:text-sm font-semibold text-espresso flex items-center justify-center gap-3">
+          <span>{notice}</span>
+          <button
+            onClick={() => setNotice(null)}
+            className="p-1 rounded-lg hover:bg-mustard/30"
+            aria-label="Close notice"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <main className="flex-1">
         {activeTab === 'home' && (
@@ -48,7 +145,7 @@ export default function App() {
           <ExamView
             lang={lang}
             initialTrack={examTrack}
-            onAttemptSaved={() => setAttempts(loadAttempts())}
+            onAttemptSaved={handleAttemptSaved}
             onGoRegister={() => {
               setActiveTab('register');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -59,6 +156,8 @@ export default function App() {
         {activeTab === 'register' && (
           <RegisterView
             lang={lang}
+            user={user}
+            onGoogleLogin={handleGoogleLogin}
             onRegistered={(records) => setRegistrations(records)}
             onStartExam={() => handleStartExam('genai')}
           />
@@ -67,6 +166,7 @@ export default function App() {
         {activeTab === 'admin' && (
           <AdminView
             lang={lang}
+            user={user}
             registrations={registrations}
             attempts={attempts}
             onRegistrationsChange={(records) => setRegistrations(records)}

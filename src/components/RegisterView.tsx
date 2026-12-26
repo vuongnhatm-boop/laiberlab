@@ -10,12 +10,15 @@ import {
   Users,
 } from 'lucide-react';
 import { COMPETITION_FACTS } from '../data/competition';
+import { isFirebaseConfigured, saveRegistrationCloud, type FirebaseUser } from '../lib/firebase';
 import { addRegistration } from '../lib/storage';
 import type { Lang, RegistrationMember, RegistrationRecord } from '../types';
 import { FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface RegisterViewProps {
   lang: Lang;
+  user?: FirebaseUser | null;
+  onGoogleLogin?: () => void;
   onRegistered: (allRecords: RegistrationRecord[]) => void;
   onStartExam: () => void;
 }
@@ -33,6 +36,8 @@ const emptyMember = (role: 'leader' | 'member', preferredLang: Lang): Registrati
 
 export const RegisterView: React.FC<RegisterViewProps> = ({
   lang,
+  user = null,
+  onGoogleLogin,
   onRegistered,
   onStartExam,
 }) => {
@@ -51,6 +56,21 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   const [dataConsent, setDataConsent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<RegistrationRecord | null>(null);
+
+  React.useEffect(() => {
+    if (!user) return;
+    setMembers((prev) =>
+      prev.map((m, i) =>
+        i === 0
+          ? {
+              ...m,
+              fullName: m.fullName || user.displayName || '',
+              email: m.email || user.email || '',
+            }
+          : m
+      )
+    );
+  }, [user]);
 
   const switchType = (next: 'team' | 'individual') => {
     setType(next);
@@ -127,9 +147,16 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       dataConsent,
       status: 'pending',
       members,
+      ownerUid: user?.uid,
+      ownerEmail: user?.email ?? undefined,
     };
 
     const all = addRegistration(record);
+    if (isFirebaseConfigured && user) {
+      saveRegistrationCloud(record, user).catch((err) =>
+        console.warn('Firestore save registration skipped:', err)
+      );
+    }
     onRegistered(all);
     setSubmitted(record);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -216,6 +243,28 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
             className="w-48 h-36 rounded-2xl object-cover border-4 border-cream-light shadow-felt shrink-0"
           />
         </div>
+
+        {/* Google Sign-In helper banner */}
+        {!user && onGoogleLogin && (
+          <div className="bg-mustard-soft border-2 border-dashed border-mustard rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm text-espresso font-medium">
+              {isFirebaseConfigured
+                ? lang === 'vi'
+                  ? 'Đăng nhập Google để tự động điền tên/email nhóm trưởng & lưu đơn trực tiếp lên Firebase.'
+                  : 'Sign in with Google to auto-fill leader info & save directly to Firebase.'
+                : lang === 'vi'
+                  ? 'Đã gắn sẵn Firebase SDK — thêm VITE_FIREBASE_* trên Vercel để bật đăng nhập Google & đồng bộ Cloud thật.'
+                  : 'Firebase SDK is wired — add VITE_FIREBASE_* env vars on Vercel to activate live Google login & Firestore sync.'}
+            </div>
+            <button
+              type="button"
+              onClick={onGoogleLogin}
+              className="felt-btn px-4 py-2 bg-cream-light text-espresso text-xs font-extrabold"
+            >
+              {lang === 'vi' ? 'Đăng nhập Google' : 'Sign in with Google'}
+            </button>
+          </div>
+        )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="bg-cream-light rounded-[28px] p-6 sm:p-8 shadow-felt stitched-card space-y-7">
