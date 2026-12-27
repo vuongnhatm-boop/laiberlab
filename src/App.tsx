@@ -50,6 +50,7 @@ export default function App() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -163,17 +164,22 @@ export default function App() {
       return;
     }
     setAuthLoading(true);
+    setAuthError(null);
     try {
       const signedIn = await signInWithGoogle();
-      if (!signedIn) {
+      if (signedIn) {
+        setAuthError(null);
         setNotice(
           lang === 'vi'
-            ? 'Đang chuyển sang trang đăng nhập Google…'
-            : 'Redirecting to Google sign-in…'
+            ? `Đã đăng nhập Google: ${signedIn.displayName || signedIn.email}`
+            : `Signed in as ${signedIn.displayName || signedIn.email}`
         );
       }
     } catch (err) {
-      setNotice(formatAuthError(err, lang));
+      console.error('Google Sign-In error:', err);
+      const formatted = formatAuthError(err, lang);
+      setAuthError(formatted);
+      setNotice(formatted);
     } finally {
       setAuthLoading(false);
     }
@@ -276,6 +282,7 @@ export default function App() {
             user={user}
             profile={profile}
             authLoading={authLoading}
+            authError={authError}
             onGoogleLogin={handleGoogleLogin}
             onEditProfile={() => setProfileModalOpen(true)}
             onRegistered={(records) => setRegistrations(records)}

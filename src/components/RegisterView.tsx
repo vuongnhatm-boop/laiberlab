@@ -20,6 +20,7 @@ interface RegisterViewProps {
   user?: FirebaseUser | null;
   profile?: StudentProfile | null;
   authLoading?: boolean;
+  authError?: string | null;
   onGoogleLogin?: () => void;
   onEditProfile?: () => void;
   onRegistered: (allRecords: RegistrationRecord[]) => void;
@@ -42,6 +43,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   user = null,
   profile = null,
   authLoading = false,
+  authError = null,
   onGoogleLogin,
   onEditProfile,
   onRegistered,
@@ -294,12 +296,22 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                 {authLoading
                   ? lang === 'vi'
-                    ? 'Đang mở Google…'
+                    ? 'Đang mở cửa sổ Google…'
                     : 'Opening Google…'
                   : lang === 'vi'
                     ? 'Đăng nhập bằng Google để đăng ký'
                     : 'Sign in with Google to Register'}
               </button>
+              {authError && (
+                <div className="mt-4 max-w-xl mx-auto rounded-2xl bg-terracotta-soft border-2 border-terracotta text-terracotta-dark px-4 py-3 text-xs sm:text-sm font-bold text-left leading-relaxed">
+                  {authError}
+                </div>
+              )}
+              <p className="mt-3 text-[11px] text-espresso-muted">
+                {lang === 'vi'
+                  ? 'Mẹo: Nếu đang mở link từ Zalo/Messenger/TikTok, hãy bấm dấu 3 chấm → Mở bằng Chrome hoặc Safari.'
+                  : 'Tip: If opened inside Zalo/Messenger, switch to Chrome or Safari.'}
+              </p>
             </div>
           </div>
         ) : (

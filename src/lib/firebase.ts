@@ -1,11 +1,12 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   getAuth,
   getRedirectResult,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -55,6 +56,7 @@ if (isFirebaseConfigured) {
     appId: firebaseConfig.appId!,
   });
   auth = getAuth(app);
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getFirestore(app);
 }
 
@@ -95,20 +97,12 @@ export async function signInWithGoogle(): Promise<User | null> {
   if (!auth) {
     throw new Error('FIREBASE_NOT_CONFIGURED');
   }
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (err) {
-    const code = (err as { code?: string })?.code ?? '';
-    if (
-      code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment'
-    ) {
-      await signInWithRedirect(auth, googleProvider);
-      return null;
-    }
-    throw err;
-  }
+  await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  // Always use popup against firebaseapp.com authDomain — cross-origin
+  // signInWithRedirect silently drops sessions on Chrome 115+/Safari/Edge
+  // due to third-party storage partitioning.
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
 }
 
 export function formatAuthError(err: unknown, lang: 'vi' | 'en'): string {
@@ -116,23 +110,33 @@ export function formatAuthError(err: unknown, lang: 'vi' | 'en'): string {
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
   if (code === 'auth/unauthorized-domain') {
     return lang === 'vi'
-      ? `Domain "${host}" chưa được cấp phép trong Firebase Auth (${code}). Hãy mở đúng https://laiberlab.vercel.app hoặc thêm "${host}" vào Authorized domains.`
-      : `Domain "${host}" is not authorized in Firebase Auth (${code}). Open https://laiberlab.vercel.app or add "${host}" to Authorized domains.`;
+      ? `Domain "${host}" chưa được cấp phép (${code}). Hãy mở đúng https://laiberlab.vercel.app!`
+      : `Domain "${host}" is not authorized (${code}). Open https://laiberlab.vercel.app!`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return lang === 'vi'
+      ? `Trình duyệt đang chặn popup Google (${code}). Hãy bấm biểu tượng chặn popup trên thanh địa chỉ → Cho phép popup cho ${host} rồi bấm đăng nhập lại!`
+      : `Popup blocked (${code}). Allow popups for ${host} in your address bar and click Sign in again!`;
   }
   if (code === 'auth/popup-closed-by-user') {
     return lang === 'vi'
-      ? 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.'
-      : 'Google sign-in popup was closed before completing.';
+      ? `Cửa sổ Google bị đóng trước khi xác nhận xong (${code}). Hãy thử lại và chờ cửa sổ tự đóng (nếu đang mở bằng Zalo/Messenger, hãy mở bằng Chrome hoặc Safari).`
+      : `Google popup closed before completing (${code}). Wait for it to close automatically, or open in Chrome/Safari.`;
   }
   if (code === 'auth/cancelled-popup-request') {
     return lang === 'vi'
-      ? 'Đang mở cửa sổ đăng nhập khác, vui lòng thử lại 1 lần.'
-      : 'Another sign-in popup is already open. Please try again.';
+      ? 'Đang mở sẵn một cửa sổ đăng nhập khác, vui lòng đóng nó rồi bấm lại.'
+      : 'Another sign-in popup is already open. Close it and retry.';
   }
   if (code === 'auth/operation-not-allowed') {
     return lang === 'vi'
       ? `Provider Google đang tắt trên Firebase (${code}).`
       : `Google provider is disabled in Firebase (${code}).`;
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return lang === 'vi'
+      ? `Trình duyệt trong app này không hỗ trợ đăng nhập Google (${code}). Hãy mở link bằng Chrome hoặc Safari!`
+      : `This in-app browser does not support Google Sign-In (${code}). Open in Chrome or Safari!`;
   }
   if (code === 'auth/network-request-failed') {
     return lang === 'vi'
