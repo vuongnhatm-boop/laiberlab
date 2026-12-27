@@ -13,9 +13,10 @@ service cloud.firestore {
       ];
     }
 
-    // Bảng đăng ký thí sinh (BM01 / BM02)
-    match /registrations/{regId} {
-      // Học sinh đã đăng nhập Google tạo đơn của chính mình; admin toàn quyền
+    // Collection tách riêng cho LaiberLab (AI or Behind 2026-2027)
+    // Khi dùng chung project ielts-e38b4, hãy GỘP 2 block dưới vào Rules hiện có
+    // thay vì ghi đè toàn bộ rules của app ielts.
+    match /laiberlab_registrations/{regId} {
       allow create: if isSignedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.parentConsent == true
@@ -27,8 +28,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Bảng kết quả thi thử
-    match /exam_attempts/{attemptId} {
+    match /laiberlab_attempts/{attemptId} {
       allow create: if isSignedIn()
         && request.resource.data.ownerUid == request.auth.uid;
 

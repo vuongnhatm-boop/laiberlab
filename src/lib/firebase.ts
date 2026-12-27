@@ -91,8 +91,8 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
-const REGISTRATIONS_COL = 'registrations';
-const ATTEMPTS_COL = 'exam_attempts';
+const REGISTRATIONS_COL = 'laiberlab_registrations';
+const ATTEMPTS_COL = 'laiberlab_attempts';
 
 export async function fetchRegistrationsCloud(): Promise<RegistrationRecord[]> {
   if (!db) return [];
