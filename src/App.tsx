@@ -8,6 +8,8 @@ import { RegisterView } from './components/RegisterView';
 import {
   fetchAttemptsCloud,
   fetchRegistrationsCloud,
+  formatAuthError,
+  handleGoogleRedirectResult,
   isFirebaseConfigured,
   saveAttemptCloud,
   signInWithGoogle,
@@ -31,6 +33,20 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    handleGoogleRedirectResult()
+      .then((redirectUser) => {
+        if (redirectUser) {
+          setNotice(
+            lang === 'vi'
+              ? `Đã đăng nhập Google: ${redirectUser.displayName || redirectUser.email}`
+              : `Signed in as ${redirectUser.displayName || redirectUser.email}`
+          );
+        }
+      })
+      .catch((err) => {
+        setNotice(formatAuthError(err, lang));
+      });
+
     const unsub = subscribeAuth(async (nextUser) => {
       setUser(nextUser);
       if (!isFirebaseConfigured || !nextUser) return;
@@ -65,18 +81,21 @@ export default function App() {
     setAuthLoading(true);
     try {
       const signedIn = await signInWithGoogle();
-      setNotice(
-        lang === 'vi'
-          ? `Đã đăng nhập Google: ${signedIn.displayName || signedIn.email}`
-          : `Signed in as ${signedIn.displayName || signedIn.email}`
-      );
+      if (signedIn) {
+        setNotice(
+          lang === 'vi'
+            ? `Đã đăng nhập Google: ${signedIn.displayName || signedIn.email}`
+            : `Signed in as ${signedIn.displayName || signedIn.email}`
+        );
+      } else {
+        setNotice(
+          lang === 'vi'
+            ? 'Đang chuyển sang trang đăng nhập Google…'
+            : 'Redirecting to Google sign-in…'
+        );
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setNotice(
-        lang === 'vi'
-          ? `Không thể đăng nhập Google: ${msg}`
-          : `Google Sign-In failed: ${msg}`
-      );
+      setNotice(formatAuthError(err, lang));
     } finally {
       setAuthLoading(false);
     }
@@ -117,11 +136,14 @@ export default function App() {
       />
 
       {notice && (
-        <div className="bg-mustard-soft border-b-2 border-dashed border-mustard px-4 py-2.5 text-center text-xs sm:text-sm font-semibold text-espresso flex items-center justify-center gap-3">
-          <span>{notice}</span>
+        <div
+          role="status"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 bg-mustard-soft border-2 border-dashed border-terracotta rounded-2xl shadow-felt-deep px-4 py-3 text-xs sm:text-sm font-bold text-espresso flex items-start justify-between gap-3"
+        >
+          <span className="leading-snug">{notice}</span>
           <button
             onClick={() => setNotice(null)}
-            className="p-1 rounded-lg hover:bg-mustard/30"
+            className="p-1 rounded-lg hover:bg-mustard/40 shrink-0"
             aria-label="Close notice"
           >
             <X className="w-4 h-4" />

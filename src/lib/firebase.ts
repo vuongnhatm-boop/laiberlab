@@ -2,8 +2,10 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -78,12 +80,68 @@ export function subscribeAuth(callback: (user: User | null) => void): () => void
   return onAuthStateChanged(auth, callback);
 }
 
-export async function signInWithGoogle(): Promise<User> {
+export async function handleGoogleRedirectResult(): Promise<User | null> {
+  if (!auth) return null;
+  try {
+    const res = await getRedirectResult(auth);
+    return res?.user ?? null;
+  } catch (err) {
+    throw err;
+  }
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
   if (!auth) {
     throw new Error('FIREBASE_NOT_CONFIGURED');
   }
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export function formatAuthError(err: unknown, lang: 'vi' | 'en'): string {
+  const code = (err as { code?: string })?.code ?? '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (code === 'auth/unauthorized-domain') {
+    return lang === 'vi'
+      ? `Domain "${host}" chưa được cấp phép trong Firebase Auth (${code}). Hãy mở đúng https://laiberlab.vercel.app hoặc thêm "${host}" vào Authorized domains.`
+      : `Domain "${host}" is not authorized in Firebase Auth (${code}). Open https://laiberlab.vercel.app or add "${host}" to Authorized domains.`;
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return lang === 'vi'
+      ? 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.'
+      : 'Google sign-in popup was closed before completing.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return lang === 'vi'
+      ? 'Đang mở cửa sổ đăng nhập khác, vui lòng thử lại 1 lần.'
+      : 'Another sign-in popup is already open. Please try again.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return lang === 'vi'
+      ? `Provider Google đang tắt trên Firebase (${code}).`
+      : `Google provider is disabled in Firebase (${code}).`;
+  }
+  if (code === 'auth/network-request-failed') {
+    return lang === 'vi'
+      ? `Lỗi kết nối mạng hoặc trình chặn quảng cáo chặn Firebase Auth (${code}).`
+      : `Network error or ad-blocker blocked Firebase Auth (${code}).`;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return lang === 'vi'
+    ? `Không thể đăng nhập Google [${code || 'unknown'}]: ${msg}`
+    : `Google Sign-In failed [${code || 'unknown'}]: ${msg}`;
 }
 
 export async function signOutUser(): Promise<void> {
