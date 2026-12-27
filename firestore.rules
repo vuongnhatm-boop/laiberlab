@@ -16,6 +16,15 @@ service cloud.firestore {
     // Collection tách riêng cho LaiberLab (AI or Behind 2026-2027)
     // Khi dùng chung project ielts-e38b4, hãy GỘP 2 block dưới vào Rules hiện có
     // thay vì ghi đè toàn bộ rules của app ielts.
+    // Hồ sơ học sinh sau khi đăng nhập Google (tên hiển thị + Khóa K32/K33/K34)
+    match /laiberlab_profiles/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.cohort in ['K32', 'K33', 'K34'];
+      allow delete: if isAdmin();
+    }
+
     match /laiberlab_registrations/{regId} {
       allow create: if isSignedIn()
         && request.resource.data.ownerUid == request.auth.uid

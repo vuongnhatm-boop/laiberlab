@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, ClipboardList, Home, LogOut, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
-import type { ActiveTab, Lang } from '../types';
+import type { ActiveTab, Lang, StudentProfile } from '../types';
 import type { FirebaseUser } from '../lib/firebase';
 import { WoodenButton } from './FeltPrimitives';
 
@@ -11,8 +11,10 @@ interface NavbarProps {
   onLangChange: (lang: Lang) => void;
   registrationCount: number;
   user: FirebaseUser | null;
+  profile: StudentProfile | null;
   authLoading?: boolean;
   onGoogleLogin: () => void;
+  onEditProfile: () => void;
   onLogout: () => void;
 }
 
@@ -32,8 +34,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLangChange,
   registrationCount,
   user,
+  profile,
   authLoading = false,
   onGoogleLogin,
+  onEditProfile,
   onLogout,
 }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -113,20 +117,30 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center gap-2">
           {/* Google Sign-In Felt Button */}
           {user ? (
-            <div className="hidden sm:flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-2xl bg-cream-light text-espresso border-2 border-cream-edge shadow-[0_3px_0_#C3B297]">
-              {user.photoURL ? (
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName ?? 'Google user'}
-                  className="w-7 h-7 rounded-xl object-cover border border-espresso/20"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <WoodenButton size={22} color="#24646B" threadColor="#FBF7F0" />
-              )}
-              <span className="text-xs font-bold max-w-[110px] truncate">
-                {user.displayName || user.email?.split('@')[0]}
-              </span>
+            <div className="hidden sm:flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-2xl bg-cream-light text-espresso border-2 border-cream-edge shadow-[0_3px_0_#C3B297]">
+              <button
+                type="button"
+                onClick={onEditProfile}
+                title={lang === 'vi' ? 'Đổi tên & Khóa (K32–K34)' : 'Edit name & cohort'}
+                className="flex items-center gap-1.5 text-left hover:opacity-80 transition-opacity"
+              >
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={profile?.displayName ?? user.displayName ?? 'Google user'}
+                    className="w-7 h-7 rounded-xl object-cover border border-espresso/20"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <WoodenButton size={22} color="#24646B" threadColor="#FBF7F0" />
+                )}
+                <span className="text-xs font-extrabold max-w-[105px] truncate">
+                  {profile?.displayName || user.displayName || user.email?.split('@')[0]}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-lg bg-terracotta text-cream-light text-[10px] font-extrabold">
+                  {profile?.cohort || 'Chọn K'}
+                </span>
+              </button>
               <button
                 onClick={onLogout}
                 title={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
@@ -208,13 +222,24 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
 
           {user ? (
-            <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-cream-light text-espresso">
-              <span className="text-xs font-bold truncate">
-                {user.displayName || user.email}
-              </span>
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-cream-light text-espresso">
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  onEditProfile();
+                }}
+                className="flex items-center gap-2 text-xs font-extrabold truncate"
+              >
+                <span className="truncate">
+                  {profile?.displayName || user.displayName || user.email}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] shrink-0">
+                  {profile?.cohort || 'Chọn K'}
+                </span>
+              </button>
               <button
                 onClick={onLogout}
-                className="text-xs font-extrabold text-terracotta inline-flex items-center gap-1"
+                className="text-xs font-extrabold text-terracotta inline-flex items-center gap-1 shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 {lang === 'vi' ? 'Đăng xuất' : 'Sign out'}

@@ -47,6 +47,7 @@ import type {
   ExamQuestion,
   Lang,
   QuestionType,
+  StudentProfile,
   TrackId,
   UserAnswer,
 } from '../types';
@@ -60,6 +61,7 @@ import {
 interface ExamViewProps {
   lang: Lang;
   initialTrack: TrackId;
+  profile?: StudentProfile | null;
   onAttemptSaved: (attempt: ExamAttempt) => void;
   onGoRegister: () => void;
 }
@@ -139,6 +141,7 @@ const SortableStepItem: React.FC<{
 export const ExamView: React.FC<ExamViewProps> = ({
   lang,
   initialTrack,
+  profile = null,
   onAttemptSaved,
   onGoRegister,
 }) => {
@@ -146,9 +149,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [track, setTrack] = useState<TrackId>(initialTrack);
   const [mode, setMode] = useState<'practice' | 'exam'>('practice');
   const [sessionLang, setSessionLang] = useState<Lang>(lang);
-  const [studentName, setStudentName] = useState('');
-  const [className, setClassName] = useState('');
+  const [studentName, setStudentName] = useState(profile?.displayName ?? '');
+  const [className, setClassName] = useState(profile?.cohort ?? '');
   const [schoolName, setSchoolName] = useState('');
+
+  useEffect(() => {
+    if (!profile) return;
+    setStudentName((prev) => prev || profile.displayName);
+    setClassName((prev) => prev || profile.cohort);
+  }, [profile]);
 
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -257,6 +266,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
       lang: sessionLang,
       studentName: studentName.trim() || (sessionLang === 'vi' ? 'Thí sinh THPT' : 'High School Student'),
       className: className.trim() || '—',
+      cohort: profile?.cohort,
       schoolName: schoolName.trim() || (sessionLang === 'vi' ? 'Trường THPT' : 'High School'),
       scoreOutOf1000,
       correctCount: Math.round(rawTotal * 10) / 10,

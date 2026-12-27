@@ -2,6 +2,16 @@ export type Lang = 'vi' | 'en';
 export type ActiveTab = 'home' | 'exam' | 'register' | 'admin';
 export type TrackId = 'genai' | 'ai-its';
 export type QuestionType = 'single' | 'multi' | 'true_false' | 'order' | 'match' | 'visual';
+export type Cohort = 'K32' | 'K33' | 'K34';
+
+export interface StudentProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  cohort: Cohort;
+  photoURL?: string;
+  updatedAt: string;
+}
 
 export interface LocalizedText {
   vi: string;
@@ -76,6 +86,7 @@ export interface ExamAttempt {
   id: string;
   studentName: string;
   className: string;
+  cohort?: Cohort;
   schoolName: string;
   track: TrackId;
   lang: Lang;
@@ -97,6 +108,7 @@ export interface RegistrationMember {
   fullName: string;
   dob: string;
   className: string;
+  cohort?: Cohort;
   idNumber: string;
   email: string;
   phone: string;

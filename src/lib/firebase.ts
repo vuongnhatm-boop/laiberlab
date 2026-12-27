@@ -14,6 +14,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   getFirestore,
   orderBy,
@@ -22,7 +23,7 @@ import {
   updateDoc,
   type Firestore,
 } from 'firebase/firestore';
-import type { ExamAttempt, RegistrationRecord } from '../types';
+import type { ExamAttempt, RegistrationRecord, StudentProfile } from '../types';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
@@ -151,6 +152,19 @@ export async function signOutUser(): Promise<void> {
 
 const REGISTRATIONS_COL = 'laiberlab_registrations';
 const ATTEMPTS_COL = 'laiberlab_attempts';
+const PROFILES_COL = 'laiberlab_profiles';
+
+export async function fetchStudentProfileCloud(uid: string): Promise<StudentProfile | null> {
+  if (!db) return null;
+  const snap = await getDoc(doc(db, PROFILES_COL, uid));
+  if (!snap.exists()) return null;
+  return snap.data() as StudentProfile;
+}
+
+export async function saveStudentProfileCloud(profile: StudentProfile): Promise<void> {
+  if (!db) return;
+  await setDoc(doc(db, PROFILES_COL, profile.uid), cleanUndefined(profile));
+}
 
 export async function fetchRegistrationsCloud(): Promise<RegistrationRecord[]> {
   if (!db) return [];

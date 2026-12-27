@@ -12,13 +12,16 @@ import {
 import { COMPETITION_FACTS } from '../data/competition';
 import { isFirebaseConfigured, saveRegistrationCloud, type FirebaseUser } from '../lib/firebase';
 import { addRegistration } from '../lib/storage';
-import type { Lang, RegistrationMember, RegistrationRecord } from '../types';
+import type { Cohort, Lang, RegistrationMember, RegistrationRecord, StudentProfile } from '../types';
 import { FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface RegisterViewProps {
   lang: Lang;
   user?: FirebaseUser | null;
+  profile?: StudentProfile | null;
+  authLoading?: boolean;
   onGoogleLogin?: () => void;
+  onEditProfile?: () => void;
   onRegistered: (allRecords: RegistrationRecord[]) => void;
   onStartExam: () => void;
 }
@@ -37,7 +40,10 @@ const emptyMember = (role: 'leader' | 'member', preferredLang: Lang): Registrati
 export const RegisterView: React.FC<RegisterViewProps> = ({
   lang,
   user = null,
+  profile = null,
+  authLoading = false,
   onGoogleLogin,
+  onEditProfile,
   onRegistered,
   onStartExam,
 }) => {
@@ -64,13 +70,14 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
         i === 0
           ? {
               ...m,
-              fullName: m.fullName || user.displayName || '',
+              fullName: profile?.displayName || m.fullName || user.displayName || '',
               email: m.email || user.email || '',
+              cohort: profile?.cohort || m.cohort || 'K33',
             }
           : m
       )
     );
-  }, [user]);
+  }, [user, profile]);
 
   const switchType = (next: 'team' | 'individual') => {
     setType(next);
@@ -244,27 +251,95 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           />
         </div>
 
-        {/* Google Sign-In helper banner */}
-        {!user && onGoogleLogin && (
-          <div className="bg-mustard-soft border-2 border-dashed border-mustard rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs sm:text-sm text-espresso font-medium">
-              {isFirebaseConfigured
-                ? lang === 'vi'
-                  ? 'Đăng nhập Google để tự động điền tên/email nhóm trưởng & lưu đơn trực tiếp lên Firebase.'
-                  : 'Sign in with Google to auto-fill leader info & save directly to Firebase.'
-                : lang === 'vi'
-                  ? 'Đã gắn sẵn Firebase SDK — thêm VITE_FIREBASE_* trên Vercel để bật đăng nhập Google & đồng bộ Cloud thật.'
-                  : 'Firebase SDK is wired — add VITE_FIREBASE_* env vars on Vercel to activate live Google login & Firestore sync.'}
+        {/* Google-first registration flow */}
+        {!user && onGoogleLogin ? (
+          <div className="bg-cream-light rounded-[28px] p-6 sm:p-10 shadow-felt stitched-card border-2 border-cream-edge text-center space-y-6">
+            <div className="max-w-xl mx-auto space-y-2.5">
+              <StitchedBadge bg="bg-terracotta" text="text-cream-light" tilt="-rotate-1">
+                {lang === 'vi' ? 'Bước 1 / 3 · Xác thực tài khoản' : 'Step 1 / 3 · Verify Account'}
+              </StitchedBadge>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-espresso">
+                {lang === 'vi'
+                  ? 'Đăng nhập bằng Google học sinh trước nhé!'
+                  : 'Sign in with your student Google account first!'}
+              </h2>
+              <p className="text-sm text-espresso-muted leading-relaxed">
+                {lang === 'vi'
+                  ? 'Sau khi đăng nhập Google, bạn sẽ đặt tên học sinh và chọn Khóa (K32, K33 hoặc K34) để hệ thống tự điền thông tin và lưu đơn an toàn lên Firebase.'
+                  : 'Right after Google Sign-In, you will set your student name and pick your cohort (K32, K33, or K34) before completing registration.'}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={onGoogleLogin}
-              className="felt-btn px-4 py-2 bg-cream-light text-espresso text-xs font-extrabold"
-            >
-              {lang === 'vi' ? 'Đăng nhập Google' : 'Sign in with Google'}
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto text-left">
+              {[
+                { step: '01', label: lang === 'vi' ? 'Đăng nhập Google' : 'Google Sign-In', desc: lang === 'vi' ? 'Tài khoản học sinh' : 'Student account' },
+                { step: '02', label: lang === 'vi' ? 'Đặt tên & Chọn K' : 'Name & Cohort', desc: 'K32 · K33 · K34' },
+                { step: '03', label: lang === 'vi' ? 'Gửi phiếu dự thi' : 'Submit Roster', desc: lang === 'vi' ? 'Cá nhân hoặc Nhóm 3–5' : 'Solo or Team 3–5' },
+              ].map((s) => (
+                <div key={s.step} className="rounded-2xl bg-cream/75 border-2 border-dashed border-cream-edge p-4">
+                  <div className="font-display font-bold text-lg text-terracotta">{s.step}</div>
+                  <div className="font-bold text-sm text-espresso">{s.label}</div>
+                  <div className="text-xs text-espresso-muted mt-0.5">{s.desc}</div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={onGoogleLogin}
+                className="felt-btn inline-flex items-center gap-3 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+              >
+                <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
+                {authLoading
+                  ? lang === 'vi'
+                    ? 'Đang mở Google…'
+                    : 'Opening Google…'
+                  : lang === 'vi'
+                    ? 'Đăng nhập bằng Google để đăng ký'
+                    : 'Sign in with Google to Register'}
+              </button>
+            </div>
           </div>
-        )}
+        ) : (
+          <>
+            {user && (
+              <div className="bg-mustard-soft border-2 border-dashed border-mustard rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-sm text-espresso">
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={profile?.displayName ?? user.displayName ?? 'Google'}
+                      className="w-10 h-10 rounded-xl object-cover border-2 border-espresso/20"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <WoodenButton size={28} color="#24646B" threadColor="#FBF7F0" />
+                  )}
+                  <div>
+                    <div className="font-extrabold flex items-center gap-2">
+                      <span>{profile?.displayName || user.displayName || user.email}</span>
+                      {profile?.cohort && (
+                        <span className="px-2 py-0.5 rounded-lg bg-terracotta text-cream-light text-xs font-extrabold">
+                          {profile.cohort}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-espresso-muted">{user.email}</div>
+                  </div>
+                </div>
+                {onEditProfile && (
+                  <button
+                    type="button"
+                    onClick={onEditProfile}
+                    className="felt-btn px-4 py-2 bg-cream-light text-espresso text-xs font-extrabold"
+                  >
+                    {lang === 'vi' ? 'Đổi tên / Chọn lại K' : 'Edit Name / Cohort'}
+                  </button>
+                )}
+              </div>
+            )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="bg-cream-light rounded-[28px] p-6 sm:p-8 shadow-felt stitched-card space-y-7">
@@ -428,6 +503,29 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     )}
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2 pb-1">
+                    <span className="text-xs font-bold text-espresso-muted mr-1">
+                      {lang === 'vi' ? 'Khóa:' : 'Cohort:'}
+                    </span>
+                    {(['K32', 'K33', 'K34'] as Cohort[]).map((c) => {
+                      const active = (m.cohort || (idx === 0 ? profile?.cohort : undefined)) === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => updateMember(idx, { cohort: c })}
+                          className={`felt-btn px-3.5 py-1 text-xs font-extrabold ${
+                            active
+                              ? 'bg-terracotta text-cream-light'
+                              : 'bg-cream-light text-espresso'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <input
                       value={m.fullName}
@@ -536,6 +634,8 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
             </button>
           </div>
         </form>
+          </>
+        )}
       </div>
     </section>
   );

@@ -1,7 +1,30 @@
-import type { ExamAttempt, ExamQuestion, RegistrationRecord, UserAnswer } from '../types';
+import type { ExamAttempt, ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
 
 const REGISTRATIONS_KEY = 'ai_or_behind_registrations_v1';
 const ATTEMPTS_KEY = 'ai_or_behind_attempts_v1';
+const PROFILES_KEY = 'ai_or_behind_profiles_v1';
+
+export function loadStudentProfileLocal(uid: string): StudentProfile | null {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, StudentProfile>;
+    return map[uid] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStudentProfileLocal(profile: StudentProfile): void {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, StudentProfile>) : {};
+    map[profile.uid] = profile;
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 const SAMPLE_REGISTRATIONS: RegistrationRecord[] = [
   {
@@ -207,6 +230,7 @@ export function exportBM01Csv(records: RegistrationRecord[]): void {
     'Họ và tên thí sinh',
     'Vai trò',
     'Ngày sinh',
+    'Khóa',
     'Lớp',
     'Trường THPT',
     'Tỉnh/TP',
@@ -236,6 +260,7 @@ export function exportBM01Csv(records: RegistrationRecord[]): void {
           m.fullName,
           m.role === 'leader' ? 'Nhóm trưởng' : 'Thành viên',
           m.dob,
+          m.cohort || '',
           m.className,
           rec.schoolName,
           rec.province,

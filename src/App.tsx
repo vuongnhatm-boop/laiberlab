@@ -4,21 +4,38 @@ import { AdminView } from './components/AdminView';
 import { ExamView } from './components/ExamView';
 import { HomeView } from './components/HomeView';
 import { Navbar } from './components/Navbar';
+import { ProfileSetupModal } from './components/ProfileSetupModal';
 import { RegisterView } from './components/RegisterView';
 import {
   fetchAttemptsCloud,
   fetchRegistrationsCloud,
+  fetchStudentProfileCloud,
   formatAuthError,
   handleGoogleRedirectResult,
   isFirebaseConfigured,
   saveAttemptCloud,
+  saveStudentProfileCloud,
   signInWithGoogle,
   signOutUser,
   subscribeAuth,
   type FirebaseUser,
 } from './lib/firebase';
-import { loadAttempts, loadRegistrations, saveRegistrations } from './lib/storage';
-import type { ActiveTab, ExamAttempt, Lang, RegistrationRecord, TrackId } from './types';
+import {
+  loadAttempts,
+  loadRegistrations,
+  loadStudentProfileLocal,
+  saveRegistrations,
+  saveStudentProfileLocal,
+} from './lib/storage';
+import type {
+  ActiveTab,
+  Cohort,
+  ExamAttempt,
+  Lang,
+  RegistrationRecord,
+  StudentProfile,
+  TrackId,
+} from './types';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
@@ -29,6 +46,9 @@ export default function App() {
   );
   const [attempts, setAttempts] = useState<ExamAttempt[]>(() => loadAttempts());
   const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -49,45 +69,103 @@ export default function App() {
 
     const unsub = subscribeAuth(async (nextUser) => {
       setUser(nextUser);
-      if (!isFirebaseConfigured || !nextUser) return;
-      try {
-        const [cloudRegs, cloudAtts] = await Promise.all([
-          fetchRegistrationsCloud(),
-          fetchAttemptsCloud(),
-        ]);
-        if (cloudRegs.length > 0) {
-          setRegistrations(cloudRegs);
-          saveRegistrations(cloudRegs);
+      if (!nextUser) {
+        setProfile(null);
+        setProfileModalOpen(false);
+        return;
+      }
+
+      // 1. Load local profile immediately for snappy UX
+      let resolved: StudentProfile | null = loadStudentProfileLocal(nextUser.uid);
+
+      // 2. Sync profile & data from Firestore
+      if (isFirebaseConfigured) {
+        try {
+          const cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
+          if (cloudProfile) {
+            resolved = cloudProfile;
+            saveStudentProfileLocal(cloudProfile);
+          }
+        } catch (err) {
+          console.warn('Profile fetch skipped:', err);
         }
-        if (cloudAtts.length > 0) {
-          setAttempts(cloudAtts);
+
+        try {
+          const [cloudRegs, cloudAtts] = await Promise.all([
+            fetchRegistrationsCloud(),
+            fetchAttemptsCloud(),
+          ]);
+          if (cloudRegs.length > 0) {
+            setRegistrations(cloudRegs);
+            saveRegistrations(cloudRegs);
+          }
+          if (cloudAtts.length > 0) {
+            setAttempts(cloudAtts);
+          }
+        } catch (err) {
+          console.warn('Firestore sync skipped:', err);
         }
-      } catch (err) {
-        console.warn('Firestore sync skipped:', err);
+      }
+
+      setProfile(resolved);
+      // Prompt student to set name + K32/K33/K34 right after Google Sign-In
+      if (!resolved || !resolved.cohort) {
+        setProfileModalOpen(true);
       }
     });
     return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleSaveProfile = async (displayName: string, cohort: Cohort) => {
+    if (!user) return;
+    setProfileSaving(true);
+    const nextProfile: StudentProfile = {
+      uid: user.uid,
+      email: user.email || '',
+      displayName,
+      cohort,
+      photoURL: user.photoURL || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    saveStudentProfileLocal(nextProfile);
+    setProfile(nextProfile);
+    try {
+      if (isFirebaseConfigured) {
+        await saveStudentProfileCloud(nextProfile);
+      }
+      setProfileModalOpen(false);
+      setNotice(
+        lang === 'vi'
+          ? `Đã lưu hồ sơ: ${displayName} · ${cohort}`
+          : `Profile saved: ${displayName} · ${cohort}`
+      );
+    } catch (err) {
+      console.warn('Failed to save profile to Firestore:', err);
+      setProfileModalOpen(false);
+      setNotice(
+        lang === 'vi'
+          ? `Đã lưu cục bộ: ${displayName} · ${cohort} (chưa ghi được Firestore — hãy kiểm tra Rules laiberlab_profiles).`
+          : `Saved locally: ${displayName} · ${cohort} (Firestore rule missing for laiberlab_profiles).`
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     if (!isFirebaseConfigured) {
       setNotice(
         lang === 'vi'
-          ? 'Chưa gắn biến môi trường Firebase (VITE_FIREBASE_*) trên Vercel hoặc .env.local. Hãy xem hướng dẫn trong .env.example & firestore.rules để bật Google Sign-In live.'
-          : 'Firebase env vars (VITE_FIREBASE_*) are not set yet. Add them in Vercel Project Settings or .env.local to enable live Google Sign-In.'
+          ? 'Chưa gắn biến môi trường Firebase (VITE_FIREBASE_*). Hãy kiểm tra .env.local hoặc Vercel.'
+          : 'Firebase env vars (VITE_FIREBASE_*) are not configured yet.'
       );
       return;
     }
     setAuthLoading(true);
     try {
       const signedIn = await signInWithGoogle();
-      if (signedIn) {
-        setNotice(
-          lang === 'vi'
-            ? `Đã đăng nhập Google: ${signedIn.displayName || signedIn.email}`
-            : `Signed in as ${signedIn.displayName || signedIn.email}`
-        );
-      } else {
+      if (!signedIn) {
         setNotice(
           lang === 'vi'
             ? 'Đang chuyển sang trang đăng nhập Google…'
@@ -103,6 +181,8 @@ export default function App() {
 
   const handleLogout = async () => {
     await signOutUser();
+    setProfile(null);
+    setProfileModalOpen(false);
     setNotice(lang === 'vi' ? 'Đã đăng xuất khỏi tài khoản Google.' : 'Signed out of Google.');
   };
 
@@ -130,8 +210,10 @@ export default function App() {
         onLangChange={setLang}
         registrationCount={registrations.length}
         user={user}
+        profile={profile}
         authLoading={authLoading}
         onGoogleLogin={handleGoogleLogin}
+        onEditProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -151,6 +233,18 @@ export default function App() {
         </div>
       )}
 
+      {user && (
+        <ProfileSetupModal
+          open={profileModalOpen}
+          lang={lang}
+          user={user}
+          initialProfile={profile}
+          saving={profileSaving}
+          onSave={handleSaveProfile}
+          onClose={profile ? () => setProfileModalOpen(false) : undefined}
+        />
+      )}
+
       <main className="flex-1">
         {activeTab === 'home' && (
           <HomeView
@@ -167,6 +261,7 @@ export default function App() {
           <ExamView
             lang={lang}
             initialTrack={examTrack}
+            profile={profile}
             onAttemptSaved={handleAttemptSaved}
             onGoRegister={() => {
               setActiveTab('register');
@@ -179,7 +274,10 @@ export default function App() {
           <RegisterView
             lang={lang}
             user={user}
+            profile={profile}
+            authLoading={authLoading}
             onGoogleLogin={handleGoogleLogin}
+            onEditProfile={() => setProfileModalOpen(true)}
             onRegistered={(records) => setRegistrations(records)}
             onStartExam={() => handleStartExam('genai')}
           />

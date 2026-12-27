@@ -266,7 +266,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <ul className="space-y-0.5 text-xs text-espresso-muted">
                           {rec.members.map((m, i) => (
                             <li key={i}>
-                              <strong className="text-espresso">{m.fullName}</strong> ({m.className}) · {m.preferredLang.toUpperCase()}
+                              <strong className="text-espresso">{m.fullName}</strong>{' '}
+                              {m.cohort && (
+                                <span className="inline-block px-1.5 py-0.2 rounded bg-terracotta text-cream-light text-[10px] font-bold mr-1">
+                                  {m.cohort}
+                                </span>
+                              )}
+                              ({m.className}) · {m.preferredLang.toUpperCase()}
                             </li>
                           ))}
                         </ul>
