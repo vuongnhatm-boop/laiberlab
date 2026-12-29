@@ -7,7 +7,6 @@ import {
   indexedDBLocalPersistence,
   initializeAuth,
   onAuthStateChanged,
-  setPersistence,
   signInWithPopup,
   signOut,
   type Auth,
@@ -101,10 +100,9 @@ export async function signInWithGoogle(): Promise<User | null> {
   if (!auth) {
     throw new Error('FIREBASE_NOT_CONFIGURED');
   }
-  await setPersistence(auth, browserLocalPersistence).catch(() => {});
-  // Always use popup against firebaseapp.com authDomain — cross-origin
-  // signInWithRedirect silently drops sessions on Chrome 115+/Safari/Edge
-  // due to third-party storage partitioning.
+  // MUST call signInWithPopup synchronously inside the click handler —
+  // any `await` before it loses browser user-gesture activation and causes auth/popup-blocked.
+  // Persistence is already configured synchronously via initializeAuth().
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
 }
