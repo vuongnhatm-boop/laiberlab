@@ -61,7 +61,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
         (r.teamName ?? '').toLowerCase().includes(q) ||
         r.schoolName.toLowerCase().includes(q) ||
         r.members.some(
-          (m) => m.fullName.toLowerCase().includes(q) || m.className.toLowerCase().includes(q)
+          (m) =>
+            m.fullName.toLowerCase().includes(q) ||
+            m.className.toLowerCase().includes(q) ||
+            m.phone.toLowerCase().includes(q) ||
+            m.email.toLowerCase().includes(q)
         )
       );
     });
@@ -260,8 +264,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <thead>
                 <tr className="border-b-2 border-dashed border-espresso/15 text-[11px] uppercase tracking-wider text-espresso-muted">
                   <th className="py-3 pr-3">{lang === 'vi' ? 'Mã / Hình thức' : 'ID / Type'}</th>
-                  <th className="py-3 px-3">{lang === 'vi' ? 'Nhóm & Thành viên' : 'Team & Members'}</th>
-                  <th className="py-3 px-3">{lang === 'vi' ? 'Trường / Tỉnh' : 'School / City'}</th>
+                  <th className="py-3 px-3">{lang === 'vi' ? 'Học sinh / Khóa / Lớp' : 'Student / Cohort / Class'}</th>
+                  <th className="py-3 px-3">{lang === 'vi' ? 'SĐT Zalo / Email' : 'Zalo Phone / Email'}</th>
                   <th className="py-3 px-3">{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
                   <th className="py-3 pl-3 text-right">{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
                 </tr>
@@ -308,10 +312,32 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           ))}
                         </ul>
                       </td>
-                      <td className="py-4 px-3 text-xs text-espresso-muted">
-                        <div className="font-semibold text-espresso">{rec.schoolName}</div>
-                        <div>{rec.province}</div>
-                        {rec.advisorName && <div className="mt-1 italic">GV: {rec.advisorName}</div>}
+                      <td className="py-4 px-3 text-xs text-espresso-muted space-y-1">
+                        {rec.members.map((m, i) => (
+                          <div key={i} className="space-y-0.5">
+                            {m.phone ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <a
+                                  href={`tel:${m.phone}`}
+                                  className="font-mono font-bold text-espresso hover:text-terracotta"
+                                >
+                                  {m.phone}
+                                </a>
+                                <a
+                                  href={`https://zalo.me/${m.phone.replace(/\D/g, '')}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="px-1.5 py-0.5 rounded bg-stage text-cream-light text-[10px] font-bold hover:opacity-90"
+                                >
+                                  Zalo
+                                </a>
+                              </div>
+                            ) : (
+                              <span className="italic text-espresso-light">—</span>
+                            )}
+                            {m.email && <div className="text-[11px] truncate max-w-[200px]">{m.email}</div>}
+                          </div>
+                        ))}
                       </td>
                       <td className="py-4 px-3">
                         <select
