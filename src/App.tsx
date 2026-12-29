@@ -294,10 +294,11 @@ export default function App() {
             lang={lang}
             user={user}
             profile={profile}
+            registrations={registrations}
             authLoading={authLoading}
             authError={authError}
             onGoogleLogin={handleGoogleLogin}
-            onEditProfile={() => {
+            onOpenProfileSetup={() => {
               if (!profile?.locked) setProfileModalOpen(true);
             }}
             onRegistered={(records) => setRegistrations(records)}
