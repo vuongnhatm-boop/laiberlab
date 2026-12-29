@@ -1026,4 +1026,281 @@ export const QUESTION_BANK: ExamQuestion[] = [
       en: 'Production AI requires ongoing observability, alerting, and continuous retraining feedback loops.',
     },
   },
+  // ===================== 2026 UPDATED CERTIPORT BLUEPRINT ADDITIONS =====================
+  {
+    id: 'g-17',
+    track: 'genai',
+    domainId: 'gen-1',
+    type: 'single',
+    difficulty: 'medium',
+    prompt: {
+      vi: 'Một chatbot không kết nối Internet được hỏi sự kiện vừa xảy ra sáng hôm nay nhưng trả lời sai mốc thời gian cũ. Hạn chế nào của LLM gây ra hiện tượng này?',
+      en: 'An offline chatbot is asked about an event that happened this morning and replies with outdated information. Which LLM limitation explains this?',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Giới hạn mốc dữ liệu huấn luyện (Knowledge / Data Cutoff).',
+          en: 'Training data knowledge cutoff.',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Tràn bộ nhớ card màn hình cục bộ trên điện thoại học sinh.',
+          en: 'Phone GPU VRAM overflow.',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Thiếu màu sắc giao diện tối (Dark Mode).',
+          en: 'Missing Dark Mode theme.',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Chữ viết có dấu tiếng Việt không thể mã hóa thành token.',
+          en: 'Vietnamese diacritics cannot be tokenized.',
+        },
+      },
+    ],
+    correctIds: ['a'],
+    explanation: {
+      vi: 'Mọi mô hình nền tảng đều có mốc dừng dữ liệu huấn luyện (knowledge cutoff). Để trả lời tin mới cần kết hợp RAG hoặc công cụ tìm kiếm trực tuyến.',
+      en: 'Foundation models have a fixed training cutoff date. Up-to-date answers require RAG or live web search tooling.',
+    },
+  },
+  {
+    id: 'g-18',
+    track: 'genai',
+    domainId: 'gen-2',
+    type: 'single',
+    difficulty: 'medium',
+    prompt: {
+      vi: 'Bạn nhờ AI tóm tắt một bài đọc dài 2.000 từ nhưng kết quả quá chung chung. Theo kỹ thuật Prompt Refinement (Certiport), cách chỉnh sửa nào hiệu quả nhất?',
+      en: 'You ask AI to summarize a 2,000-word article, and the output feels too vague. Which Prompt Refinement step works best?',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Thu hẹp ràng buộc: nêu rõ đối tượng đọc, độ dài (ví dụ 5 gạch đầu dòng, tối đa 150 từ) và các ý bắt buộc phải giữ lại.',
+          en: 'Add tight constraints: specify target audience, length (e.g., 5 bullets, max 150 words), and key facts to retain.',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Xóa bớt nội dung bài đọc gốc và chỉ giữ tiêu đề.',
+          en: 'Remove the article body and keep only the title.',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Lặp lại cùng một câu lệnh cũ 5 lần liên tiếp.',
+          en: 'Repeat the exact same vague prompt 5 times.',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Viết không dấu để mô hình chạy nhanh hơn.',
+          en: 'Strip all punctuation so the model runs faster.',
+        },
+      },
+    ],
+    correctIds: ['a'],
+    explanation: {
+      vi: 'Tinh chỉnh prompt lặp dựa vào việc bổ sung tiêu chí cụ thể (đối tượng, giới hạn độ dài, định dạng và trọng tâm thông tin) thay vì lặp lại lệnh mơ hồ.',
+      en: 'Iterative prompt refinement improves outputs by narrowing scope, setting length/format constraints, and highlighting required takeaways.',
+    },
+  },
+  {
+    id: 'g-19',
+    track: 'genai',
+    domainId: 'gen-4',
+    type: 'multi',
+    difficulty: 'medium',
+    prompt: {
+      vi: 'Chọn TẤT CẢ (2) đặc điểm đúng của mô hình AI đa phương thức (Multimodal Generative AI):',
+      en: 'Select ALL (2) accurate statements about Multimodal Generative AI models:',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Có thể tiếp nhận và xử lý kết hợp nhiều loại đầu vào như văn bản, hình ảnh, âm thanh hoặc video.',
+          en: 'Can process combined input modalities such as text, images, audio, and video.',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Hữu ích trong học tập như chụp ảnh biểu đồ/bài tập rồi hỏi AI giải thích từng bước bằng ngôn ngữ dễ hiểu.',
+          en: 'Useful for education, e.g., reading a chart photo and explaining concepts step-by-step.',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Chỉ nhận đúng một loại dữ liệu duy nhất là file bảng tính Excel.',
+          en: 'Only accepts Excel spreadsheets as input.',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Loại bỏ hoàn toàn nhu cầu kiểm chứng thông tin của con người.',
+          en: 'Eliminates all need for human fact-checking.',
+        },
+      },
+    ],
+    correctIds: ['a', 'b'],
+    explanation: {
+      vi: 'AI đa phương thức làm việc trên nhiều dạng dữ liệu (text, image, audio, video) và vẫn luôn cần con người kiểm chứng kết quả.',
+      en: 'Multimodal models bridge text, images, audio, and video—yet human verification remains essential.',
+    },
+  },
+  {
+    id: 'i-15',
+    track: 'ai-its',
+    domainId: 'its-1',
+    type: 'single',
+    difficulty: 'medium',
+    prompt: {
+      vi: 'Khi lập kế hoạch dự án AI tại trường, nhóm cần xác định “tính khả thi” (feasibility analysis). Câu hỏi nào quan trọng NHẤT ở bước này?',
+      en: 'When planning a school AI project, your team runs a feasibility analysis. Which question matters MOST?',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Có đủ dữ liệu chất lượng, năng lực tính toán/chi phí và lợi ích thực tế so với dùng quy tắc đơn giản (non-AI) không?',
+          en: 'Do we have quality data, compute/budget, and clear value over a simple non-AI rule?',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Tên ứng dụng nghe có vẻ “công nghệ cao” nhất chưa?',
+          en: 'Does the app name sound futuristic enough?',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Có cần đổi phông chữ logo sang kiểu 3D ngay hôm nay không?',
+          en: 'Should we redesign the logo in 3D right now?',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Nên đăng video TikTok giới thiệu trước khi thu thập dữ liệu hay không?',
+          en: 'Should we film a promo video before collecting any data?',
+        },
+      },
+    ],
+    correctIds: ['a'],
+    explanation: {
+      vi: 'Phân tích khả thi đánh giá dữ liệu, tài nguyên/chi phí, chuyên môn và so sánh hiệu quả giữa giải pháp AI với thuật toán quy tắc đơn giản.',
+      en: 'Feasibility analysis weighs data availability, resources/budget, domain expertise, and whether AI outperforms simpler heuristics.',
+    },
+  },
+  {
+    id: 'i-16',
+    track: 'ai-its',
+    domainId: 'its-5',
+    type: 'single',
+    difficulty: 'medium',
+    prompt: {
+      vi: 'Trong mục Data Visualization & Storytelling (ITS-307), biểu đồ nào phù hợp NHẤT để giải thích mức độ nhầm lẫn giữa các lớp dự đoán của mô hình phân loại?',
+      en: 'Under Data Visualization & Storytelling (ITS-307), which visual BEST communicates class-by-class classification errors to stakeholders?',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Ma trận nhầm lẫn (Confusion Matrix) dưới dạng biểu đồ nhiệt (Heatmap).',
+          en: 'A Confusion Matrix rendered as a heatmap.',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Biểu đồ tròn (Pie Chart) chỉ ghi tổng số mẫu.',
+          en: 'A Pie Chart showing only total sample count.',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Đoạn văn dài 2 trang liệt kê thủ công từng mã dòng lỗi.',
+          en: 'A 2-page paragraph listing raw error row IDs.',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Biểu đồ cột chỉ hiển thị dung lượng ổ cứng máy chủ.',
+          en: 'A bar chart of server disk usage.',
+        },
+      },
+    ],
+    correctIds: ['a'],
+    explanation: {
+      vi: 'Confusion Matrix heatmap thể hiện trực quan True Positive, False Positive, False Negative và True Negative giúp phát hiện nhanh mô hình đang nhầm giữa hai lớp nào.',
+      en: 'A confusion matrix heatmap clearly surfaces TP, FP, FN, and TN counts so stakeholders immediately spot misclassified pairs.',
+    },
+  },
+  {
+    id: 'i-17',
+    track: 'ai-its',
+    domainId: 'its-6',
+    type: 'single',
+    difficulty: 'hard',
+    prompt: {
+      vi: 'Trong vận hành CI/CD cho mô hình AI (Domain 6 ITS-307), mục đích chính của kiểm thử tự động trước khi đẩy phiên bản mô hình mới lên sản xuất là gì?',
+      en: 'In an AI CI/CD pipeline (ITS-307 Domain 6), what is the primary goal of automated testing before promoting a new model to production?',
+    },
+    options: [
+      {
+        id: 'a',
+        text: {
+          vi: 'Đảm bảo mô hình mới không tụt hiệu năng, không phát sinh lỗi tích hợp API hay thiên lệch nghiêm trọng so với bản cũ.',
+          en: 'Verify the new model does not regress in metrics, break API contracts, or introduce major bias compared to the baseline.',
+        },
+      },
+      {
+        id: 'b',
+        text: {
+          vi: 'Tự động xóa toàn bộ dữ liệu kiểm thử lịch sử để tiết kiệm dung lượng.',
+          en: 'Automatically delete all historical test data to free disk space.',
+        },
+      },
+      {
+        id: 'c',
+        text: {
+          vi: 'Ngăn mọi người dùng thực sử dụng phiên bản ổn định hiện tại.',
+          en: 'Block users from accessing the currently stable version.',
+        },
+      },
+      {
+        id: 'd',
+        text: {
+          vi: 'Thay thế hoàn toàn vai trò giám sát của kỹ sư và chuyên gia nghiệp vụ.',
+          en: 'Eliminate all human engineering and domain oversight.',
+        },
+      },
+    ],
+    correctIds: ['a'],
+    explanation: {
+      vi: 'CI/CD cho AI kiểm tra hồi quy chất lượng mô hình, schema dữ liệu, độ trễ API và các ngưỡng công bằng trước khi phát hành thay thế bản đang chạy.',
+      en: 'AI CI/CD gates deployment with automated checks for metric regressions, data/API schema integrity, latency, and fairness thresholds.',
+    },
+  },
 ];

@@ -102,6 +102,9 @@ export interface ExamAttempt {
   domainScores: DomainScoreBreakdown[];
   answers: Record<string, UserAnswer>;
   questionIds: string[];
+  violations?: number;
+  disqualified?: boolean;
+  disqualifiedReason?: string;
   ownerUid?: string;
   ownerEmail?: string;
 }

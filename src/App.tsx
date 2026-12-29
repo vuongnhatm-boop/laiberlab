@@ -281,6 +281,7 @@ export default function App() {
             lang={lang}
             initialTrack={examTrack}
             profile={profile}
+            attempts={attempts}
             onAttemptSaved={handleAttemptSaved}
             onGoRegister={() => {
               setActiveTab('register');

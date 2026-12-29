@@ -24,14 +24,19 @@ import {
   ArrowRight,
   ArrowUp,
   Award,
+  BookOpen,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Flag,
   GripVertical,
   Lock,
   Printer,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  Trophy,
   XCircle,
 } from 'lucide-react';
 import { DOMAINS } from '../data/competition';
@@ -62,6 +67,7 @@ interface ExamViewProps {
   lang: Lang;
   initialTrack: TrackId;
   profile?: StudentProfile | null;
+  attempts?: ExamAttempt[];
   onAttemptSaved: (attempt: ExamAttempt) => void;
   onGoRegister: () => void;
 }
@@ -142,16 +148,21 @@ export const ExamView: React.FC<ExamViewProps> = ({
   lang,
   initialTrack,
   profile = null,
+  attempts = [],
   onAttemptSaved,
   onGoRegister,
 }) => {
   const [phase, setPhase] = useState<'lobby' | 'running' | 'result'>('lobby');
   const [track, setTrack] = useState<TrackId>(initialTrack);
-  const [mode, setMode] = useState<'practice' | 'exam'>('practice');
+  const [mode, setMode] = useState<'practice' | 'exam'>('exam');
   const [sessionLang, setSessionLang] = useState<Lang>(lang);
   const [studentName, setStudentName] = useState(profile?.displayName ?? '');
   const [className, setClassName] = useState(profile?.className ?? profile?.cohort ?? '');
   const [schoolName, setSchoolName] = useState('');
+  const [violations, setViolations] = useState(0);
+  const [warningReason, setWarningReason] = useState<string | null>(null);
+  const lastViolationRef = React.useRef(0);
+  const finishedRef = React.useRef(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -210,6 +221,105 @@ export const ExamView: React.FC<ExamViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondsLeft, phase, mode]);
 
+  // Strict Anti-Cheat Proctoring during Exam Mode (Strike 1 = warning, Strike 2 = disqualify & cancel)
+  useEffect(() => {
+    if (phase !== 'running' || mode !== 'exam') return;
+
+    const triggerViolation = (reasonVi: string, reasonEn: string) => {
+      if (finishedRef.current) return;
+      const now = Date.now();
+      // Debounce blur + visibilitychange + fullscreenchange firing together for one switch
+      if (now - lastViolationRef.current < 900) return;
+      lastViolationRef.current = now;
+
+      setViolations((prev) => {
+        const next = prev + 1;
+        if (next >= 2) {
+          finishExam({
+            disqualified: true,
+            violationsCount: next,
+            reason:
+              sessionLang === 'vi'
+                ? `Hủy bài do vi phạm quy chế lần 2/2 (${reasonVi}).`
+                : `Exam cancelled after 2nd violation (${reasonEn}).`,
+          });
+        } else {
+          setWarningReason(sessionLang === 'vi' ? reasonVi : reasonEn);
+        }
+        return next;
+      });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        triggerViolation('Chuyển tab / ẩn trình duyệt', 'Switched tab / hid browser');
+      }
+    };
+    const onBlur = () => {
+      triggerViolation('Rời khỏi cửa sổ thi', 'Left exam window');
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && !finishedRef.current) {
+        triggerViolation('Thoát chế độ toàn màn hình', 'Exited fullscreen mode');
+      }
+    };
+    const blockAction = (e: Event) => {
+      e.preventDefault();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'u', 's', 'p', 'a'].includes(k)) ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k))
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('contextmenu', blockAction);
+    document.addEventListener('copy', blockAction);
+    document.addEventListener('cut', blockAction);
+    document.addEventListener('paste', blockAction);
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('contextmenu', blockAction);
+      document.removeEventListener('copy', blockAction);
+      document.removeEventListener('cut', blockAction);
+      document.removeEventListener('paste', blockAction);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, mode, sessionLang, questions, answers, elapsedSeconds]);
+
+  const enterFullscreenSafe = () => {
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore if browser disallows fullscreen
+    }
+  };
+
+  const exitFullscreenSafe = () => {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
   const startExam = () => {
     const pool = QUESTION_BANK.filter((q) => q.track === track);
     const seed = `${track}-${Date.now()}`;
@@ -228,6 +338,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
       }
     });
 
+    finishedRef.current = false;
+    lastViolationRef.current = Date.now() + 1200; // grace period while entering fullscreen
+    setViolations(0);
+    setWarningReason(null);
     setSessionLang(lang);
     setQuestions(ordered);
     setAnswers(initialAnswers);
@@ -238,15 +352,24 @@ export const ExamView: React.FC<ExamViewProps> = ({
     setSecondsLeft(track === 'genai' ? 20 * 60 : 25 * 60);
     setAttempt(null);
     setPhase('running');
+    if (mode === 'exam') {
+      enterFullscreenSafe();
+    }
   };
 
-  const finishExam = () => {
+  const finishExam = (opts?: { disqualified?: boolean; violationsCount?: number; reason?: string }) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setWarningReason(null);
+    exitFullscreenSafe();
+
+    const disqualified = Boolean(opts?.disqualified);
     const trackDomains = DOMAINS.filter((d) => d.track === track);
     let rawTotal = 0;
 
     const domainScores = trackDomains.map((d) => {
       const qs = questions.filter((q) => q.domainId === d.id);
-      const earned = qs.reduce((acc, q) => acc + scoreQuestion(q, answers[q.id]), 0);
+      const earned = disqualified ? 0 : qs.reduce((acc, q) => acc + scoreQuestion(q, answers[q.id]), 0);
       rawTotal += earned;
       return {
         domainId: d.id,
@@ -256,8 +379,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
       };
     });
 
-    const scoreOutOf1000 = questions.length ? Math.round((rawTotal / questions.length) * 1000) : 0;
-    const passed = scoreOutOf1000 >= 700;
+    const scoreOutOf1000 = disqualified
+      ? 0
+      : questions.length
+        ? Math.round((rawTotal / questions.length) * 1000)
+        : 0;
+    const passed = !disqualified && scoreOutOf1000 >= 700;
 
     const newAttempt: ExamAttempt = {
       id: `ATT-${Date.now().toString(36).toUpperCase()}`,
@@ -269,7 +396,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
       cohort: profile?.cohort,
       schoolName: schoolName.trim() || (sessionLang === 'vi' ? 'Trường THPT' : 'High School'),
       scoreOutOf1000,
-      correctCount: Math.round(rawTotal * 10) / 10,
+      correctCount: disqualified ? 0 : Math.round(rawTotal * 10) / 10,
       totalQuestions: questions.length,
       passed,
       durationSeconds: elapsedSeconds,
@@ -277,6 +404,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
       domainScores,
       answers,
       questionIds: questions.map((q) => q.id),
+      violations: opts?.violationsCount ?? violations,
+      disqualified,
+      disqualifiedReason: opts?.reason,
     };
 
     saveAttempt(newAttempt);
@@ -376,8 +506,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'Generative AI Foundations',
                   desc:
                     lang === 'vi'
-                      ? '16 câu hỏi bao phủ 4 miền: Mô hình Gen AI, Kỹ thuật Prompt, Đạo đức & Pháp lý, Ứng dụng thực tế.'
-                      : '16 questions across 4 domains: Gen AI Models, Prompting, Ethics & Law, Real-world Applications.',
+                      ? '19 câu hỏi chuẩn Certiport mới nhất (4 miền): Mô hình Gen AI, Knowledge Cutoff, Prompt Refinement, Đa phương thức, Đạo đức & Pháp lý.'
+                      : '19 updated Certiport questions across 4 domains: Gen AI Models, Cutoff, Prompt Refinement, Multimodal, Ethics & Law.',
                   time: lang === 'vi' ? '20 phút (chế độ Thi)' : '20 mins (Exam mode)',
                   accent: 'bg-stage text-cream-light',
                 },
@@ -387,8 +517,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'AI – IT Specialist (ITS-307)',
                   desc:
                     lang === 'vi'
-                      ? '14 câu hỏi bao phủ 6 miền: Xác định bài toán, Dữ liệu, Đặc trưng, Mô hình, Triển khai, Giám sát.'
-                      : '14 questions across 6 domains: Problem Def, Data, Features, Algorithms, Deployment, Monitoring.',
+                      ? '17 câu hỏi ITS-307 (6 miền): Khả thi bài toán, Dữ liệu, Đặc trưng, Mô hình, Confusion Matrix, CI/CD & Giám sát vận hành.'
+                      : '17 ITS-307 questions across 6 domains: Feasibility, Data, Features, Models, Confusion Matrix, CI/CD & Monitoring.',
                   time: lang === 'vi' ? '25 phút (chế độ Thi)' : '25 mins (Exam mode)',
                   accent: 'bg-denim text-cream-light',
                 },
@@ -524,11 +654,118 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 className="felt-btn inline-flex items-center gap-2.5 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
               >
                 <WoodenButton size={19} color="#E5A931" threadColor="#2B231D" />
-                {lang === 'vi' ? 'Bắt đầu làm bài' : 'Begin Session'}
+                {mode === 'exam'
+                  ? lang === 'vi'
+                    ? 'Vào phòng thi thật (Khóa tab)'
+                    : 'Enter Proctored Exam'
+                  : lang === 'vi'
+                    ? 'Bắt đầu luyện tập'
+                    : 'Begin Practice'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
+            {mode === 'exam' && (
+              <div className="rounded-2xl bg-terracotta-soft border-2 border-dashed border-terracotta p-4 text-xs sm:text-sm text-terracotta-dark font-semibold flex items-start gap-2.5">
+                <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
+                <div>
+                  {lang === 'vi'
+                    ? 'Quy chế phòng thi thử thật: Bật toàn màn hình, khóa chuột phải/copy/paste, khóa chuyển tab. Lần 1 rời phòng thi sẽ CẢNH CÁO; lần 2 tự động HỦY BÀI (0/1000 điểm) và ghi biên bản về Quản trị viên!'
+                    : 'Proctoring rules: Fullscreen enforced, copy/paste/right-click disabled, tab switching monitored. 1st violation = warning; 2nd violation = automatic 0/1000 cancellation recorded to Admin!'}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Official Study Materials collected from Certiport & AI or Behind */}
+          <div className="bg-cream-light rounded-[26px] p-6 sm:p-7 shadow-felt stitched-card space-y-4">
+            <div className="flex items-center gap-2.5">
+              <BookOpen className="w-5 h-5 text-terracotta" />
+              <h2 className="font-display font-bold text-xl text-espresso">
+                {lang === 'vi' ? 'Tài liệu ôn thi chính thức (đã tổng hợp)' : 'Collected Official Study Materials'}
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+              <div className="rounded-2xl bg-cream/80 border border-dashed border-cream-edge p-4 space-y-1.5">
+                <div className="font-extrabold text-stage">Gen AI Foundations (V1 &amp; V2)</div>
+                <p className="text-espresso-muted leading-relaxed">
+                  4 miền: Mô hình LLM/Diffusion &amp; Data Cutoff · Basic Prompting · Prompt Refinement lặp · Đạo đức, bản quyền, PII &amp; AI đa phương thức.
+                </p>
+              </div>
+              <div className="rounded-2xl bg-cream/80 border border-dashed border-cream-edge p-4 space-y-1.5">
+                <div className="font-extrabold text-stage">AI – IT Specialist (ITS-307)</div>
+                <p className="text-espresso-muted leading-relaxed">
+                  6 miền mới 2026: Phân tích khả thi · Thu thập/biến đổi dữ liệu · Feature Engineering · Mô hình/NLP · Confusion Matrix · CI/CD &amp; Drift.
+                </p>
+              </div>
+              <a
+                href="https://aiorbehind.vn/"
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-2xl bg-stage text-cream-light p-4 flex flex-col justify-between gap-2 hover:opacity-95 transition-opacity"
+              >
+                <div className="font-extrabold text-mustard flex items-center justify-between">
+                  <span>aiorbehind.vn</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </div>
+                <p className="text-cream-light/85 leading-relaxed">
+                  Trang tài liệu &amp; đề tham khảo chính thức của BTC Viettel × IIG Việt Nam.
+                </p>
+              </a>
+            </div>
+          </div>
+
+          {/* Recorded Results Leaderboard */}
+          {attempts.length > 0 && (
+            <div className="bg-cream-light rounded-[26px] p-6 sm:p-7 shadow-felt stitched-card space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-xl text-espresso flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-mustard" />
+                  {lang === 'vi' ? 'Kết quả thi thử đã ghi nhận' : 'Recorded Mock Exam Results'}
+                </h2>
+                <span className="text-xs font-bold text-espresso-muted">{attempts.length} lượt</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[520px]">
+                  <thead>
+                    <tr className="border-b-2 border-dashed border-espresso/15 text-[11px] uppercase text-espresso-muted">
+                      <th className="py-2 pr-3">Thí sinh</th>
+                      <th className="py-2 px-3">Khóa / Lớp</th>
+                      <th className="py-2 px-3">Đề thi</th>
+                      <th className="py-2 px-3">Điểm</th>
+                      <th className="py-2 pl-3 text-right">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-dashed divide-espresso/10">
+                    {attempts.slice(0, 10).map((a) => (
+                      <tr key={a.id}>
+                        <td className="py-2.5 pr-3 font-bold text-espresso">{a.studentName}</td>
+                        <td className="py-2.5 px-3 text-espresso-muted">
+                          {a.cohort ? `${a.cohort} · ` : ''}{a.className}
+                        </td>
+                        <td className="py-2.5 px-3 uppercase font-bold text-stage text-xs">{a.track}</td>
+                        <td className="py-2.5 px-3 font-mono font-extrabold text-espresso">{a.scoreOutOf1000}/1000</td>
+                        <td className="py-2.5 pl-3 text-right">
+                          {a.disqualified ? (
+                            <span className="px-2 py-0.5 rounded-full bg-terracotta text-cream-light text-[10px] font-extrabold">
+                              BỊ HỦY ({a.violations ?? 2}/2)
+                            </span>
+                          ) : a.passed ? (
+                            <span className="px-2 py-0.5 rounded-full bg-sage-soft text-sage-dark text-[10px] font-extrabold">
+                              ĐẠT ≥700
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-mustard-soft text-espresso text-[10px] font-bold">
+                              Chưa đạt
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </section>
     );
@@ -549,11 +786,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
               <div className="md:col-span-8 space-y-3">
                 <StitchedBadge
-                  bg={attempt.passed ? 'bg-mustard' : 'bg-cream-light'}
-                  text="text-espresso"
+                  bg={attempt.disqualified ? 'bg-espresso' : attempt.passed ? 'bg-mustard' : 'bg-cream-light'}
+                  text={attempt.disqualified ? 'text-mustard' : 'text-espresso'}
                   tilt="-rotate-1"
                 >
-                  {attempt.passed ? (
+                  {attempt.disqualified ? (
+                    <>
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      {lang === 'vi' ? 'BÀI THI ĐÃ BỊ HỦY DO VI PHẠM (2/2)' : 'EXAM CANCELLED · VIOLATION (2/2)'}
+                    </>
+                  ) : attempt.passed ? (
                     <>
                       <FeltStar size={14} />
                       {lang === 'vi' ? 'ĐẠT CHUẨN ≥ 700 ĐIỂM!' : 'PASSED · ≥ 700 POINTS!'}
@@ -569,9 +811,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   <span className="text-xl text-cream-light/75 font-semibold">/ 1000</span>
                 </div>
                 <p className="text-sm sm:text-base text-cream-light/90">
-                  {lang === 'vi'
-                    ? `Hoàn thành ${attempt.correctCount}/${attempt.totalQuestions} câu quy đổi trong ${formatTime(attempt.durationSeconds)}.`
-                    : `Scored ${attempt.correctCount}/${attempt.totalQuestions} weighted items in ${formatTime(attempt.durationSeconds)}.`}
+                  {attempt.disqualified
+                    ? attempt.disqualifiedReason ||
+                      (lang === 'vi'
+                        ? 'Phát hiện chuyển tab / rời phòng thi 2 lần. Kết quả 0 điểm đã được ghi vào hệ thống.'
+                        : 'Detected leaving the exam room twice. 0 score has been recorded.')
+                    : lang === 'vi'
+                      ? `Hoàn thành ${attempt.correctCount}/${attempt.totalQuestions} câu quy đổi trong ${formatTime(attempt.durationSeconds)}.`
+                      : `Scored ${attempt.correctCount}/${attempt.totalQuestions} weighted items in ${formatTime(attempt.durationSeconds)}.`}
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button
@@ -776,7 +1023,52 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const typeMeta = QUESTION_TYPE_LABEL[currentQuestion.type];
 
   return (
-    <section className="felt-surface-cream min-h-[calc(100vh-72px)] py-6 lg:py-10">
+    <section
+      className={`felt-surface-cream py-6 lg:py-10 ${
+        mode === 'exam' ? 'fixed inset-0 z-50 overflow-y-auto select-none' : 'min-h-[calc(100vh-72px)]'
+      }`}
+    >
+      {/* Strike 1 Warning Overlay Modal */}
+      {warningReason && (
+        <div
+          className="fixed inset-0 z-[70] bg-stage-deep/90 backdrop-blur-sm flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+        >
+          <div className="max-w-md w-full rounded-[28px] bg-cream-light p-6 sm:p-8 shadow-felt-deep border-4 border-terracotta text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-terracotta text-cream-light flex items-center justify-center shadow-felt-sm">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+            <div className="inline-block px-3 py-1 rounded-full bg-mustard text-espresso text-xs font-extrabold uppercase">
+              {sessionLang === 'vi' ? 'CẢNH CÁO LẦN 1 / 2' : 'WARNING 1 / 2'}
+            </div>
+            <h2 className="font-display font-bold text-2xl text-espresso">
+              {sessionLang === 'vi' ? 'Phát hiện rời phòng thi!' : 'Exam Violation Detected!'}
+            </h2>
+            <p className="text-sm text-espresso-muted leading-relaxed">
+              <strong className="text-terracotta-dark">{warningReason}.</strong>{' '}
+              {sessionLang === 'vi'
+                ? 'Nếu vi phạm thêm 1 lần nữa (chuyển tab, thu nhỏ cửa sổ hoặc thoát toàn màn hình), bài thi sẽ TỰ ĐỘNG BỊ HỦY và ghi 0/1000 điểm!'
+                : 'One more violation (tab switch, blur, or exiting fullscreen) will AUTOMATICALLY CANCEL your exam with 0/1000!'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setWarningReason(null);
+                lastViolationRef.current = Date.now() + 900;
+                enterFullscreenSafe();
+              }}
+              className="felt-btn w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 bg-terracotta text-cream-light font-extrabold text-sm"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {sessionLang === 'vi'
+                ? 'Tôi đã hiểu · Quay lại phòng thi'
+                : 'Understood · Return to Exam'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Question Card */}
         <div className="lg:col-span-8 space-y-5">
@@ -787,10 +1079,22 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 {activeLang === 'vi' ? `Câu ${currentIdx + 1}/${questions.length}` : `Q ${currentIdx + 1}/${questions.length}`}
               </span>
               {mode === 'exam' && (
-                <span className="inline-flex items-center gap-1 text-xs text-cream-light/80">
-                  <Lock className="w-3.5 h-3.5 text-mustard" />
-                  {sessionLang.toUpperCase()}
-                </span>
+                <>
+                  <span className="inline-flex items-center gap-1 text-xs text-cream-light/80">
+                    <Lock className="w-3.5 h-3.5 text-mustard" />
+                    {sessionLang.toUpperCase()}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                      violations > 0
+                        ? 'bg-terracotta text-cream-light'
+                        : 'bg-sage text-cream-light'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {activeLang === 'vi' ? `Vi phạm: ${violations}/2` : `Strikes: ${violations}/2`}
+                  </span>
+                </>
               )}
             </div>
             <div className="flex items-center gap-3">
@@ -1180,7 +1484,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={finishExam}
+                  onClick={() => finishExam()}
                   className="felt-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
                 >
                   <Award className="w-4 h-4" />
@@ -1247,7 +1551,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
             <button
               type="button"
-              onClick={finishExam}
+              onClick={() => finishExam()}
               className="felt-btn w-full py-3 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
             >
               {activeLang === 'vi' ? 'Nộp bài ngay' : 'Finish & Submit'}

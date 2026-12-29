@@ -386,23 +386,43 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {attempts.slice(0, 9).map((a) => (
+              {attempts.slice(0, 20).map((a) => (
                 <div
                   key={a.id}
-                  className="rounded-2xl bg-cream/70 border border-cream-edge p-4 flex items-center justify-between gap-3"
+                  className={`rounded-2xl border p-4 flex items-center justify-between gap-3 ${
+                    a.disqualified
+                      ? 'bg-terracotta-soft border-terracotta'
+                      : 'bg-cream/70 border-cream-edge'
+                  }`}
                 >
                   <div>
-                    <div className="font-bold text-sm text-espresso">{a.studentName}</div>
-                    <div className="text-xs text-espresso-muted">
-                      {a.className} · {a.track === 'genai' ? 'Gen AI' : 'AI–ITS'} · {a.mode}
+                    <div className="font-bold text-sm text-espresso">
+                      {a.studentName}{' '}
+                      {a.cohort && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-mustard-soft text-espresso ml-1">
+                          {a.cohort}
+                        </span>
+                      )}
                     </div>
+                    <div className="text-xs text-espresso-muted">
+                      {a.className} · {a.track === 'genai' ? 'Gen AI' : 'AI–ITS'} · {a.mode === 'exam' ? 'Thi thật' : 'Luyện'}
+                    </div>
+                    {a.disqualified && (
+                      <div className="text-[10px] font-extrabold text-terracotta-dark mt-0.5">
+                        BỊ HỦY ({a.violations ?? 2}/2 vi phạm)
+                      </div>
+                    )}
                     <div className="text-[11px] text-espresso-light mt-0.5">
                       {new Date(a.completedAt).toLocaleString('vi-VN')}
                     </div>
                   </div>
                   <div
                     className={`px-3 py-1.5 rounded-xl font-display font-bold text-lg tabular-nums shrink-0 ${
-                      a.passed ? 'bg-sage text-cream-light' : 'bg-terracotta-soft text-terracotta-dark'
+                      a.disqualified
+                        ? 'bg-espresso text-mustard'
+                        : a.passed
+                          ? 'bg-sage text-cream-light'
+                          : 'bg-terracotta-soft text-terracotta-dark'
                     }`}
                   >
                     {a.scoreOutOf1000}
