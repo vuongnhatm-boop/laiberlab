@@ -1,7 +1,7 @@
 import type { ExamAttempt, ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
 
-const REGISTRATIONS_KEY = 'ai_or_behind_registrations_v1';
-const ATTEMPTS_KEY = 'ai_or_behind_attempts_v1';
+const REGISTRATIONS_KEY = 'ai_or_behind_registrations_v2';
+const ATTEMPTS_KEY = 'ai_or_behind_attempts_v2';
 const PROFILES_KEY = 'ai_or_behind_profiles_v1';
 
 export function loadStudentProfileLocal(uid: string): StudentProfile | null {
@@ -26,93 +26,14 @@ export function saveStudentProfileLocal(profile: StudentProfile): void {
   }
 }
 
-const SAMPLE_REGISTRATIONS: RegistrationRecord[] = [
-  {
-    id: 'AOB-SAMPLE-01',
-    createdAt: '2026-12-20T09:15:00.000Z',
-    type: 'team',
-    teamName: 'Búp Rối Prompt (Mẫu)',
-    schoolName: 'THPT Mẫu Quốc Gia',
-    province: 'Hà Nội',
-    advisorName: 'Cô Nguyễn Minh Anh',
-    advisorPhone: '0912345678',
-    parentConsent: true,
-    dataConsent: true,
-    status: 'verified',
-    latestScore: 860,
-    members: [
-      {
-        fullName: 'Trần Hoàng Nam',
-        dob: '2009-04-12',
-        className: '11A1',
-        idNumber: '001209001122',
-        email: 'nam.th@example.edu.vn',
-        phone: '0901112223',
-        preferredLang: 'vi',
-        role: 'leader',
-      },
-      {
-        fullName: 'Lê Thảo Vy',
-        dob: '2009-08-25',
-        className: '11A1',
-        idNumber: '001309004455',
-        email: 'vy.lt@example.edu.vn',
-        phone: '0901112224',
-        preferredLang: 'en',
-        role: 'member',
-      },
-      {
-        fullName: 'Phạm Gia Bảo',
-        dob: '2009-11-03',
-        className: '11A2',
-        idNumber: '001209007788',
-        email: 'bao.pg@example.edu.vn',
-        phone: '0901112225',
-        preferredLang: 'vi',
-        role: 'member',
-      },
-    ],
-    notes: 'Bản ghi minh họa — có thể xóa trong tab Quản trị',
-  },
-  {
-    id: 'AOB-SAMPLE-02',
-    createdAt: '2026-12-22T14:40:00.000Z',
-    type: 'individual',
-    schoolName: 'THPT Mẫu Quốc Gia',
-    province: 'TP. Hồ Chí Minh',
-    advisorName: 'Thầy Đặng Quốc Huy',
-    advisorPhone: '0987654321',
-    parentConsent: true,
-    dataConsent: true,
-    status: 'pending',
-    latestScore: 740,
-    members: [
-      {
-        fullName: 'Nguyễn Ngọc Khánh Linh',
-        dob: '2010-02-18',
-        className: '10A3',
-        idNumber: '079310002233',
-        email: 'linh.nnk@example.edu.vn',
-        phone: '0902223334',
-        preferredLang: 'vi',
-        role: 'leader',
-      },
-    ],
-    notes: 'Bản ghi minh họa — đang chờ ghép nhóm 3–5 học sinh',
-  },
-];
-
 export function loadRegistrations(): RegistrationRecord[] {
   try {
     const raw = localStorage.getItem(REGISTRATIONS_KEY);
-    if (!raw) {
-      localStorage.setItem(REGISTRATIONS_KEY, JSON.stringify(SAMPLE_REGISTRATIONS));
-      return SAMPLE_REGISTRATIONS;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : SAMPLE_REGISTRATIONS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return SAMPLE_REGISTRATIONS;
+    return [];
   }
 }
 
