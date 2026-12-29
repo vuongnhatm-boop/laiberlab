@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, ClipboardList, Home, LogOut, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ClipboardList, Home, LogOut, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { ActiveTab, Lang, StudentProfile } from '../types';
 import type { FirebaseUser } from '../lib/firebase';
 import { WoodenButton } from './FeltPrimitives';
@@ -63,10 +63,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => handleNav('home')}
           className="flex items-center gap-2.5 group focus:outline-none text-left"
         >
-          <div className="relative w-10 h-10 rounded-xl bg-terracotta flex items-center justify-center shadow-[0_3px_0_#8F3524] group-hover:-translate-y-0.5 transition-transform">
-            <span className="absolute inset-[3px] rounded-lg border border-dashed border-cream-light/60 pointer-events-none" />
-            <Award className="w-5 h-5 text-cream-light" />
-          </div>
+          <img
+            src="./images/laiberlab-logo.jpg"
+            alt="Logo LaiberLab chữ L vải nỉ xanh da trời"
+            className="w-10 h-10 md:w-11 md:h-11 rounded-xl object-cover border-2 border-cream-light/85 shadow-[0_3px_0_#1E5E8C] group-hover:-translate-y-0.5 group-hover:-rotate-2 transition-transform shrink-0"
+          />
           <div className="leading-tight">
             <div className="font-display font-bold text-lg md:text-xl text-cream-light tracking-tight flex items-center gap-1.5">
               AI or Behind
