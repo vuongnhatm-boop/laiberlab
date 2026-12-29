@@ -4,16 +4,19 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Lock,
+  Phone,
   Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { COMPETITION_FACTS } from '../data/competition';
 import {
+  deleteRegistrationCloud,
   isFirebaseConfigured,
   saveRegistrationCloud,
   type FirebaseUser,
 } from '../lib/firebase';
-import { addRegistration } from '../lib/storage';
+import { addRegistration, saveRegistrations } from '../lib/storage';
 import type { Lang, RegistrationRecord, StudentProfile } from '../types';
 import { FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
@@ -43,6 +46,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   onStartExam,
 }) => {
   const [preferredLang, setPreferredLang] = useState<Lang>(lang);
+  const [zaloPhone, setZaloPhone] = useState('');
   const [consent, setConsent] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justRegistered, setJustRegistered] = useState(false);
@@ -90,6 +94,10 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     );
   }, [registrations, user]);
 
+  const normalizePhone = (raw: string) => raw.replace(/[\s.-]/g, '');
+
+  const isPhoneValid = /^0\d{8,10}$/.test(normalizePhone(zaloPhone));
+
   const handleQuickRegister = () => {
     setErrorMsg(null);
     if (!user) {
@@ -98,6 +106,15 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     }
     if (!profile?.displayName || !profile?.cohort || !profile?.className) {
       onOpenProfileSetup?.();
+      return;
+    }
+    const cleanPhone = normalizePhone(zaloPhone);
+    if (!/^0\d{8,10}$/.test(cleanPhone)) {
+      setErrorMsg(
+        lang === 'vi'
+          ? 'Vui lòng nhập số điện thoại Zalo hợp lệ (bắt đầu bằng 0, 9–11 chữ số) rồi mới ấn đăng ký.'
+          : 'Please enter a valid Zalo phone number (starts with 0, 9–11 digits) before registering.'
+      );
       return;
     }
     if (!consent) {
@@ -131,7 +148,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           className: profile.className,
           idNumber: '',
           email: user.email || '',
-          phone: '',
+          phone: cleanPhone,
           preferredLang,
           role: 'leader',
         },
@@ -146,6 +163,28 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     }
     onRegistered(all);
     setJustRegistered(true);
+  };
+
+  const handleWithdraw = () => {
+    if (!myRegistration) return;
+    const ok = window.confirm(
+      lang === 'vi'
+        ? 'Bạn có chắc muốn rút đơn đăng ký và xóa tên khỏi danh sách?'
+        : 'Are you sure you want to withdraw your registration?'
+    );
+    if (!ok) return;
+
+    const next = registrations.filter((r) => r.id !== myRegistration.id);
+    saveRegistrations(next);
+    if (isFirebaseConfigured && user) {
+      deleteRegistrationCloud(myRegistration.id).catch((err) =>
+        console.warn('Firestore withdraw skipped:', err)
+      );
+    }
+    onRegistered(next);
+    setJustRegistered(false);
+    setZaloPhone(myRegistration.members[0]?.phone || '');
+    setErrorMsg(null);
   };
 
   return (
@@ -254,14 +293,24 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onStartExam}
-                className="felt-btn inline-flex items-center justify-center gap-2 px-5 py-3 bg-terracotta text-cream-light font-extrabold text-sm shrink-0"
-              >
-                {lang === 'vi' ? 'Thi thử ngay' : 'Mock Exam'}
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleWithdraw}
+                  className="felt-btn inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-cream-light text-terracotta-dark font-extrabold text-sm"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {lang === 'vi' ? 'Rút đơn' : 'Withdraw'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartExam}
+                  className="felt-btn inline-flex items-center justify-center gap-2 px-5 py-3 bg-terracotta text-cream-light font-extrabold text-sm"
+                >
+                  {lang === 'vi' ? 'Thi thử ngay' : 'Mock Exam'}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-5">
@@ -316,6 +365,38 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 </div>
               </div>
 
+              {/* Required Zalo Phone Number */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="zalo-phone-input"
+                  className="block text-xs font-extrabold uppercase tracking-wider text-espresso-muted"
+                >
+                  {lang === 'vi'
+                    ? 'Số điện thoại Zalo liên hệ * (bắt buộc)'
+                    : 'Zalo Contact Phone * (required)'}
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-stage absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="zalo-phone-input"
+                    type="tel"
+                    inputMode="numeric"
+                    value={zaloPhone}
+                    onChange={(e) => {
+                      setZaloPhone(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder={lang === 'vi' ? 'Ví dụ: 0948403957' : 'e.g. 0948403957'}
+                    className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border-2 border-cream-edge text-espresso font-semibold text-base focus:outline-none focus:ring-2 focus:ring-terracotta"
+                  />
+                </div>
+                <p className="text-[11px] text-espresso-muted">
+                  {lang === 'vi'
+                    ? 'Số điện thoại này được giữ kín (chỉ quản trị viên thấy để liên hệ xếp lịch thi qua Zalo).'
+                    : 'Kept private — only visible to the admin for Zalo scheduling updates.'}
+                </p>
+              </div>
+
               <label className="flex items-start gap-2.5 rounded-xl bg-mustard-soft/75 border border-dashed border-mustard p-3.5 text-xs sm:text-sm text-espresso cursor-pointer">
                 <input
                   type="checkbox"
@@ -340,6 +421,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <button
                   type="button"
                   onClick={handleQuickRegister}
+                  disabled={!isPhoneValid || !consent}
                   className="felt-btn inline-flex items-center gap-2.5 px-9 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
                 >
                   <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
