@@ -2,7 +2,8 @@ import type { ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } fro
 
 const PROFILES_KEY = 'aob_student_profiles_v2';
 const SESSION_COOKIE_NAME = 'aob_student_session';
-const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+// 400 days — maximum cookie lifetime honored by modern browsers (Chrome/Edge/Safari)
+const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 
 export function saveProfileBackupLocal(profile: StudentProfile): void {
   try {
@@ -30,8 +31,9 @@ export function saveSessionCookie(profile: StudentProfile): void {
   saveProfileBackupLocal(profile);
   try {
     const payload = encodeURIComponent(JSON.stringify(profile));
+    const expires = new Date(Date.now() + SESSION_COOKIE_MAX_AGE * 1000).toUTCString();
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${SESSION_COOKIE_NAME}=${payload}; Max-Age=${SESSION_COOKIE_MAX_AGE}; Path=/; SameSite=Lax${secure}`;
+    document.cookie = `${SESSION_COOKIE_NAME}=${payload}; Max-Age=${SESSION_COOKIE_MAX_AGE}; Expires=${expires}; Path=/; SameSite=Lax${secure}`;
   } catch {
     // Ignore cookie restrictions
   }
