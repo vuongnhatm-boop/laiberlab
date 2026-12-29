@@ -22,10 +22,13 @@ import {
   type FirebaseUser,
 } from './lib/firebase';
 import {
+  clearSessionCookie,
   loadAttempts,
   loadRegistrations,
+  loadSessionCookie,
   loadStudentProfileLocal,
   saveRegistrations,
+  saveSessionCookie,
   saveStudentProfileLocal,
 } from './lib/storage';
 import type {
@@ -47,7 +50,7 @@ export default function App() {
   );
   const [attempts, setAttempts] = useState<ExamAttempt[]>(() => loadAttempts());
   const [user, setUser] = useState<FirebaseUser | null>(null);
-  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [profile, setProfile] = useState<StudentProfile | null>(() => loadSessionCookie());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
@@ -84,8 +87,13 @@ export default function App() {
         return;
       }
 
-      // 1. Load local profile immediately for snappy UX
-      let resolved: StudentProfile | null = loadStudentProfileLocal(nextUser.uid);
+      // 1. Load localStorage / 30-day cookie profile immediately for snappy UX
+      let resolved: StudentProfile | null =
+        loadStudentProfileLocal(nextUser.uid) ??
+        (() => {
+          const c = loadSessionCookie();
+          return c && c.uid === nextUser.uid ? c : null;
+        })();
 
       // 2. Sync profile & data from Firestore
       if (isFirebaseConfigured) {
@@ -116,6 +124,9 @@ export default function App() {
         }
       }
 
+      if (resolved) {
+        saveSessionCookie(resolved);
+      }
       setProfile(resolved);
       // Prompt student once to set name + K32/K33/K34 + class (locked after saving)
       if (!resolved || !resolved.cohort || !resolved.className || !resolved.locked) {
@@ -141,6 +152,7 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
     saveStudentProfileLocal(nextProfile);
+    saveSessionCookie(nextProfile);
     setProfile(nextProfile);
     try {
       if (isFirebaseConfigured) {
@@ -198,6 +210,7 @@ export default function App() {
 
   const handleLogout = async () => {
     await signOutUser();
+    clearSessionCookie();
     setProfile(null);
     setProfileModalOpen(false);
     setNotice(lang === 'vi' ? 'Đã đăng xuất khỏi tài khoản Google.' : 'Signed out of Google.');

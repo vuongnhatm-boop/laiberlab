@@ -2,8 +2,10 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   browserLocalPersistence,
-  getAuth,
+  browserPopupRedirectResolver,
   getRedirectResult,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   setPersistence,
   signInWithPopup,
@@ -55,13 +57,15 @@ if (isFirebaseConfigured) {
     messagingSenderId: firebaseConfig.messagingSenderId,
     appId: firebaseConfig.appId!,
   });
-  auth = getAuth(app);
-  setPersistence(auth, browserLocalPersistence).catch(() => {});
+  // Persist login across browser restarts via IndexedDB + localStorage (no race condition)
+  auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver,
+  });
   db = getFirestore(app);
 }
 
 const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const ADMIN_EMAILS = String(
   import.meta.env.VITE_ADMIN_EMAILS ?? 'vuongnhatm@gmail.com'

@@ -3,6 +3,41 @@ import type { ExamAttempt, ExamQuestion, RegistrationRecord, StudentProfile, Use
 const REGISTRATIONS_KEY = 'ai_or_behind_registrations_v2';
 const ATTEMPTS_KEY = 'ai_or_behind_attempts_v2';
 const PROFILES_KEY = 'ai_or_behind_profiles_v1';
+const SESSION_COOKIE_NAME = 'aob_student_session';
+const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+
+export function saveSessionCookie(profile: StudentProfile): void {
+  try {
+    const payload = encodeURIComponent(JSON.stringify(profile));
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${SESSION_COOKIE_NAME}=${payload}; Max-Age=${SESSION_COOKIE_MAX_AGE}; Path=/; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore cookie restrictions
+  }
+}
+
+export function loadSessionCookie(): StudentProfile | null {
+  try {
+    const prefix = `${SESSION_COOKIE_NAME}=`;
+    const entry = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith(prefix));
+    if (!entry) return null;
+    const raw = decodeURIComponent(entry.slice(prefix.length));
+    return JSON.parse(raw) as StudentProfile;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSessionCookie(): void {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${SESSION_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore
+  }
+}
 
 export function loadStudentProfileLocal(uid: string): StudentProfile | null {
   try {
