@@ -361,7 +361,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </div>
             <img
               src="./images/ai-robot-puppet.jpg"
-              alt="Bim Robot vải nỉ"
+              alt="LAI Robot vải nỉ"
               className="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl object-cover puppet-spot-frame shrink-0 animate-stop-float mx-auto md:mx-0"
             />
           </div>

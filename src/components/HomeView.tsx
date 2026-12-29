@@ -450,7 +450,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 />
                 <div className="pr-2">
                   <div className="font-hand font-bold text-terracotta text-sm">
-                    {lang === 'vi' ? 'Chào bạn, mình là Bim!' : 'Hi, I am Bim!'}
+                    {lang === 'vi' ? 'Chào bạn, mình là LAI!' : 'Hi, I am LAI!'}
                   </div>
                   <p className="text-xs text-espresso-muted mt-1 leading-snug">
                     {lang === 'vi'
@@ -707,7 +707,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
           </div>
           <div className="space-y-2 text-xs text-cream-light/85">
             <div className="font-bold text-mustard uppercase tracking-wider mb-2">
-              {lang === 'vi' ? 'Liên hệ Ban Tổ chức' : 'Organizer Contact'}
+              {lang === 'vi' ? 'Liên hệ để được hỗ trợ' : 'Contact for Support'}
             </div>
             <div className="flex items-center gap-2 text-sm font-bold">
               <Phone className="w-4 h-4 text-mustard shrink-0" />
