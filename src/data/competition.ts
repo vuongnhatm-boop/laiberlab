@@ -1,19 +1,25 @@
-import type { DomainInfo } from '../types';
+import type { Cohort, DomainInfo } from '../types';
+
+export const COHORT_CLASSES: Record<Cohort, string[]> = {
+  K32: ['12A1', '12A2', '12A3', '12C1', '12C2'],
+  K33: ['11A1', '11A2', '11A3', '11C1', '11C2'],
+  K34: ['10A1', '10A2', '10A3', '10A4', '10A5'],
+};
 
 export const COMPETITION_FACTS = {
   name: 'AI or Behind',
   season: '2026 – 2027',
+  slogan: {
+    vi: 'Không AI bị bỏ lại phía sau · Làm chủ AI – Bứt phá tương lai',
+    en: 'No One Left Behind in AI · Master AI, Lead the Future',
+  },
   docNumber: '8435/BGDĐT-GDPT',
   docDate: '23/11/2026',
   decisionRef: '2422/QĐ-BGDĐT (18/08/2026)',
   organizers: ['Viettel', 'IIG Việt Nam (Pearson – Certiport)'],
   patron: 'Bộ Giáo dục và Đào tạo',
   email: 'Aiorbehind@iigvietnam.edu.vn',
-  hotline: '1900 636 929',
-  hotlineHours: {
-    vi: 'Sáng 8:00–12:00 (T2–T7) · Chiều 13:30–17:30 (T2–T6)',
-    en: 'Morning 8:00–12:00 (Mon–Sat) · Afternoon 13:30–17:30 (Mon–Fri)',
-  },
+  hotline: '0948403957',
   officialSite: 'https://aiorbehind.vn/',
   webinarUrl: 'https://iigvn.com/Webinar_HD_DanhgiananglucAIchuanquocte',
   bm01Url: 'https://iigvn.com/BM01_DS_Vongthicapcoso',
@@ -26,6 +32,7 @@ export const COMPETITION_FACTS = {
   teamSizeMax: 5,
   totalNationalFinalists: 40,
   topProjectTeams: 10,
+  collectivePrize: '20.000.000 VNĐ',
 };
 
 export const TIMELINE_STEPS = [

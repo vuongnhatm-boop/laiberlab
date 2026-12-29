@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
+import { COHORT_CLASSES } from '../data/competition';
 import type { Cohort, Lang, StudentProfile } from '../types';
 import type { FirebaseUser } from '../lib/firebase';
 import { StitchedBadge, WoodenButton } from './FeltPrimitives';
@@ -10,14 +11,13 @@ interface ProfileSetupModalProps {
   user: FirebaseUser;
   initialProfile: StudentProfile | null;
   saving?: boolean;
-  onSave: (displayName: string, cohort: Cohort) => Promise<void>;
-  onClose?: () => void;
+  onSave: (displayName: string, cohort: Cohort, className: string) => Promise<void>;
 }
 
 const COHORTS: { id: Cohort; label: { vi: string; en: string }; color: string }[] = [
-  { id: 'K32', label: { vi: 'Khóa 32', en: 'Cohort 32' }, color: 'bg-stage text-cream-light' },
-  { id: 'K33', label: { vi: 'Khóa 33', en: 'Cohort 33' }, color: 'bg-mustard text-espresso' },
-  { id: 'K34', label: { vi: 'Khóa 34', en: 'Cohort 34' }, color: 'bg-terracotta text-cream-light' },
+  { id: 'K32', label: { vi: 'Khối 12', en: 'Grade 12' }, color: 'bg-stage text-cream-light' },
+  { id: 'K33', label: { vi: 'Khối 11', en: 'Grade 11' }, color: 'bg-mustard text-espresso' },
+  { id: 'K34', label: { vi: 'Khối 10', en: 'Grade 10' }, color: 'bg-terracotta text-cream-light' },
 ];
 
 export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
@@ -27,22 +27,33 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
   initialProfile,
   saving = false,
   onSave,
-  onClose,
 }) => {
   const [displayName, setDisplayName] = useState(
     initialProfile?.displayName || user.displayName || ''
   );
   const [cohort, setCohort] = useState<Cohort | null>(initialProfile?.cohort ?? null);
+  const [className, setClassName] = useState(initialProfile?.className || '');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setDisplayName(initialProfile?.displayName || user.displayName || '');
     setCohort(initialProfile?.cohort ?? null);
+    setClassName(initialProfile?.className || '');
     setError(null);
   }, [open, initialProfile, user]);
 
   if (!open) return null;
+
+  const classOptions = cohort ? COHORT_CLASSES[cohort] : [];
+
+  const handleCohortChange = (next: Cohort) => {
+    setCohort(next);
+    if (!COHORT_CLASSES[next].includes(className)) {
+      setClassName('');
+    }
+    setError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,41 +61,38 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
     if (!displayName.trim()) {
       setError(
         lang === 'vi'
-          ? 'Vui lòng nhập tên học sinh của bạn.'
-          : 'Please enter your student name.'
+          ? 'Vui lòng nhập đầy đủ tên học sinh.'
+          : 'Please enter your full student name.'
       );
       return;
     }
     if (!cohort) {
       setError(
         lang === 'vi'
-          ? 'Vui lòng chọn khóa của bạn (K32, K33 hoặc K34).'
+          ? 'Vui lòng chọn Khóa (K32, K33 hoặc K34).'
           : 'Please pick your cohort (K32, K33, or K34).'
       );
       return;
     }
-    await onSave(displayName.trim(), cohort);
+    if (!className) {
+      setError(
+        lang === 'vi'
+          ? `Vui lòng chọn lớp của bạn thuộc ${cohort}.`
+          : `Please pick your class under ${cohort}.`
+      );
+      return;
+    }
+    await onSave(displayName.trim(), cohort, className);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stage-deep/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-stage-deep/80 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-setup-title"
     >
-      <div className="relative w-full max-w-lg rounded-[28px] bg-cream-light p-6 sm:p-8 shadow-felt-deep stitched-card border-2 border-cream-edge">
-        {initialProfile && onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-xl bg-cream-warm text-espresso hover:bg-mustard-soft transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-
+      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-[28px] bg-cream-light p-6 sm:p-8 shadow-felt-deep stitched-card border-2 border-cream-edge">
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
@@ -97,8 +105,8 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                 />
               ) : (
                 <img
-                  src="./images/ai-robot-puppet.jpg"
-                  alt="Mascot"
+                  src="./images/laiberlab-logo.jpg"
+                  alt="LaiberLab logo"
                   className="w-16 h-16 rounded-2xl object-cover border-4 border-mustard shadow-felt-sm"
                 />
               )}
@@ -106,30 +114,25 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             <div className="space-y-1 min-w-0">
               <StitchedBadge bg="bg-mustard" text="text-espresso" tilt="-rotate-1">
                 <Sparkles className="w-3.5 h-3.5 text-terracotta" />
-                {initialProfile
-                  ? lang === 'vi'
-                    ? 'Cập nhật hồ sơ'
-                    : 'Update Profile'
-                  : lang === 'vi'
-                    ? 'Bước cuối cùng!'
-                    : 'One Last Step!'}
+                {lang === 'vi' ? 'Thiết lập 1 lần duy nhất' : 'One-Time Setup'}
               </StitchedBadge>
               <h2
                 id="profile-setup-title"
                 className="font-display font-bold text-2xl text-espresso leading-tight"
               >
-                {lang === 'vi' ? 'Đặt tên & Chọn Khóa (K)' : 'Set Name & Pick Cohort'}
+                {lang === 'vi' ? 'Đặt tên, chọn Khóa & Lớp' : 'Set Name, Cohort & Class'}
               </h2>
               <p className="text-xs text-espresso-muted truncate">{user.email}</p>
             </div>
           </div>
 
-          <div className="space-y-2">
+          {/* 1. Student Name */}
+          <div className="space-y-1.5">
             <label
               htmlFor="student-display-name"
               className="block text-xs font-extrabold uppercase tracking-wider text-espresso-muted"
             >
-              {lang === 'vi' ? 'Tên học sinh *' : 'Student Name *'}
+              {lang === 'vi' ? '1. Tên học sinh *' : '1. Student Name *'}
             </label>
             <input
               id="student-display-name"
@@ -142,9 +145,10 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             />
           </div>
 
-          <div className="space-y-2.5">
+          {/* 2. Cohort K32 / K33 / K34 */}
+          <div className="space-y-2">
             <div className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
-              {lang === 'vi' ? 'Chọn Khóa của bạn *' : 'Choose Your Cohort *'}
+              {lang === 'vi' ? '2. Chọn Khóa *' : '2. Choose Cohort *'}
             </div>
             <div className="grid grid-cols-3 gap-3">
               {COHORTS.map((item) => {
@@ -153,17 +157,17 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setCohort(item.id)}
-                    className={`felt-btn flex flex-col items-center justify-center py-4 px-2 ${
+                    onClick={() => handleCohortChange(item.id)}
+                    className={`felt-btn flex flex-col items-center justify-center py-3.5 px-2 ${
                       selected
-                        ? `${item.color} -translate-y-1 ring-4 ring-mustard/60 -rotate-1`
+                        ? `${item.color} -translate-y-0.5 ring-4 ring-mustard/60 -rotate-1`
                         : 'bg-cream-warm text-espresso opacity-85 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
                       {selected && (
                         <WoodenButton
-                          size={14}
+                          size={13}
                           color={item.id === 'K33' ? '#24646B' : '#E5A931'}
                           threadColor={item.id === 'K33' ? '#FBF7F0' : '#2B231D'}
                         />
@@ -177,6 +181,47 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          {/* 3. Class selection based on Cohort */}
+          {cohort && (
+            <div className="space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
+                {lang === 'vi' ? `3. Chọn Lớp thuộc ${cohort} *` : `3. Choose Class (${cohort}) *`}
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                {classOptions.map((cls) => {
+                  const active = className === cls;
+                  return (
+                    <button
+                      key={cls}
+                      type="button"
+                      onClick={() => {
+                        setClassName(cls);
+                        setError(null);
+                      }}
+                      className={`felt-btn py-2.5 px-2 text-sm font-extrabold ${
+                        active
+                          ? 'bg-terracotta text-cream-light ring-2 ring-mustard -rotate-1'
+                          : 'bg-white text-espresso'
+                      }`}
+                    >
+                      {cls}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Lock notice */}
+          <div className="rounded-xl bg-mustard-soft border border-dashed border-mustard px-3.5 py-2.5 text-xs font-semibold text-espresso flex items-start gap-2">
+            <Lock className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+            <span>
+              {lang === 'vi'
+                ? 'Kiểm tra kỹ trước khi lưu: Tên, Khóa và Lớp sẽ được KHÓA CỐ ĐỊNH sau khi xác nhận (chỉ quản trị viên mới đổi lại được).'
+                : 'Check carefully: Your Name, Cohort, and Class will be LOCKED after saving.'}
+            </span>
           </div>
 
           {error && (
@@ -194,11 +239,11 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             <CheckCircle2 className="w-5 h-5" />
             {saving
               ? lang === 'vi'
-                ? 'Đang lưu…'
-                : 'Saving…'
+                ? 'Đang lưu & khóa hồ sơ…'
+                : 'Saving & locking…'
               : lang === 'vi'
-                ? 'Lưu tên & Khóa để bắt đầu'
-                : 'Save Name & Cohort'}
+                ? 'Xác nhận & Khóa hồ sơ'
+                : 'Confirm & Lock Profile'}
           </button>
         </form>
       </div>

@@ -3,13 +3,14 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
+  Lock,
   Plus,
   ShieldCheck,
   Trash2,
   User,
   Users,
 } from 'lucide-react';
-import { COMPETITION_FACTS } from '../data/competition';
+import { COHORT_CLASSES, COMPETITION_FACTS } from '../data/competition';
 import { isFirebaseConfigured, saveRegistrationCloud, type FirebaseUser } from '../lib/firebase';
 import { addRegistration } from '../lib/storage';
 import type { Cohort, Lang, RegistrationMember, RegistrationRecord, StudentProfile } from '../types';
@@ -73,8 +74,9 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           ? {
               ...m,
               fullName: profile?.displayName || m.fullName || user.displayName || '',
-              email: m.email || user.email || '',
+              email: user.email || m.email || '',
               cohort: profile?.cohort || m.cohort || 'K33',
+              className: profile?.className || m.className || '',
             }
           : m
       )
@@ -334,20 +336,26 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       <span>{profile?.displayName || user.displayName || user.email}</span>
                       {profile?.cohort && (
                         <span className="px-2 py-0.5 rounded-lg bg-terracotta text-cream-light text-xs font-extrabold">
-                          {profile.cohort}
+                          {profile.cohort}{profile.className ? ` · ${profile.className}` : ''}
+                        </span>
+                      )}
+                      {profile?.locked && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stage text-cream-light text-[10px] font-bold">
+                          <Lock className="w-3 h-3" />
+                          {lang === 'vi' ? 'Đã khóa' : 'Locked'}
                         </span>
                       )}
                     </div>
                     <div className="text-xs text-espresso-muted">{user.email}</div>
                   </div>
                 </div>
-                {onEditProfile && (
+                {onEditProfile && !profile?.locked && (
                   <button
                     type="button"
                     onClick={onEditProfile}
                     className="felt-btn px-4 py-2 bg-cream-light text-espresso text-xs font-extrabold"
                   >
-                    {lang === 'vi' ? 'Đổi tên / Chọn lại K' : 'Edit Name / Cohort'}
+                    {lang === 'vi' ? 'Chọn tên, Khóa & Lớp' : 'Set Name, Cohort & Class'}
                   </button>
                 )}
               </div>
@@ -520,37 +528,54 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       {lang === 'vi' ? 'Khóa:' : 'Cohort:'}
                     </span>
                     {(['K32', 'K33', 'K34'] as Cohort[]).map((c) => {
-                      const active = (m.cohort || (idx === 0 ? profile?.cohort : undefined)) === c;
+                      const activeCohort = (idx === 0 && profile?.locked ? profile.cohort : m.cohort) ?? 'K33';
+                      const active = activeCohort === c;
+                      const memberLocked = idx === 0 && Boolean(profile?.locked);
                       return (
                         <button
                           key={c}
                           type="button"
-                          onClick={() => updateMember(idx, { cohort: c })}
+                          disabled={memberLocked}
+                          onClick={() => updateMember(idx, { cohort: c, className: '' })}
                           className={`felt-btn px-3.5 py-1 text-xs font-extrabold ${
                             active
                               ? 'bg-terracotta text-cream-light'
                               : 'bg-cream-light text-espresso'
-                          }`}
+                          } ${memberLocked ? 'opacity-80 cursor-not-allowed' : ''}`}
                         >
                           {c}
                         </button>
                       );
                     })}
+                    {idx === 0 && profile?.locked && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-espresso-muted ml-1">
+                        <Lock className="w-3 h-3 text-terracotta" />
+                        {lang === 'vi' ? 'Hồ sơ đã khóa cố định' : 'Locked profile'}
+                      </span>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <input
                       value={m.fullName}
+                      disabled={idx === 0 && Boolean(profile?.locked)}
                       onChange={(e) => updateMember(idx, { fullName: e.target.value })}
                       placeholder={lang === 'vi' ? 'Họ và tên *' : 'Full Name *'}
-                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
+                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
                     />
-                    <input
+                    <select
                       value={m.className}
+                      disabled={idx === 0 && Boolean(profile?.locked)}
                       onChange={(e) => updateMember(idx, { className: e.target.value })}
-                      placeholder={lang === 'vi' ? 'Lớp (VD: 11A1) *' : 'Class (e.g. 11A1) *'}
-                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
-                    />
+                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
+                    >
+                      <option value="">{lang === 'vi' ? 'Chọn lớp *' : 'Select class *'}</option>
+                      {COHORT_CLASSES[(idx === 0 && profile?.locked ? profile.cohort : m.cohort) ?? 'K33'].map((cls) => (
+                        <option key={cls} value={cls}>
+                          {cls}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="date"
                       value={m.dob}
@@ -559,10 +584,11 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     />
                     <input
                       value={m.email}
+                      disabled={idx === 0 && Boolean(user?.email)}
                       onChange={(e) => updateMember(idx, { email: e.target.value })}
                       placeholder="Email *"
                       type="email"
-                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
+                      className="px-3.5 py-2.5 rounded-xl bg-cream-light border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
                     />
                     <input
                       value={m.phone}

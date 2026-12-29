@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardList, Home, LogOut, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ClipboardList, Home, Lock, LogOut, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { ActiveTab, Lang, StudentProfile } from '../types';
 import type { FirebaseUser } from '../lib/firebase';
 import { WoodenButton } from './FeltPrimitives';
@@ -12,9 +12,10 @@ interface NavbarProps {
   registrationCount: number;
   user: FirebaseUser | null;
   profile: StudentProfile | null;
+  isAdmin: boolean;
   authLoading?: boolean;
   onGoogleLogin: () => void;
-  onEditProfile: () => void;
+  onOpenProfileSetup: () => void;
   onLogout: () => void;
 }
 
@@ -35,18 +36,33 @@ export const Navbar: React.FC<NavbarProps> = ({
   registrationCount,
   user,
   profile,
+  isAdmin,
   authLoading = false,
   onGoogleLogin,
-  onEditProfile,
+  onOpenProfileSetup,
   onLogout,
 }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
-  const navItems: { id: ActiveTab; label: { vi: string; en: string }; icon: React.ReactNode; badge?: string | number }[] = [
-    { id: 'home', label: { vi: 'Giới thiệu', en: 'Overview' }, icon: <Home className="w-4 h-4" /> },
-    { id: 'exam', label: { vi: 'Thi thử AI', en: 'Mock Exam' }, icon: <Sparkles className="w-4 h-4" />, badge: '6 dạng' },
-    { id: 'register', label: { vi: 'Đăng ký', en: 'Register' }, icon: <ClipboardList className="w-4 h-4" /> },
-    { id: 'admin', label: { vi: 'Quản trị / BM01', en: 'Admin / BM01' }, icon: <ShieldCheck className="w-4 h-4" />, badge: registrationCount || undefined },
+  const navItems: {
+    id: ActiveTab;
+    label: { vi: string; en: string };
+    icon: React.ReactNode;
+    badge?: string | number;
+  }[] = [
+    { id: 'home', label: { vi: 'Giới thiệu', en: 'Overview' }, icon: <Home className="w-4 h-4 shrink-0" /> },
+    { id: 'exam', label: { vi: 'Thi thử AI', en: 'Mock Exam' }, icon: <Sparkles className="w-4 h-4 shrink-0" />, badge: '6 dạng' },
+    { id: 'register', label: { vi: 'Đăng ký', en: 'Register' }, icon: <ClipboardList className="w-4 h-4 shrink-0" /> },
+    ...(isAdmin
+      ? [
+          {
+            id: 'admin' as ActiveTab,
+            label: { vi: 'Quản trị', en: 'Admin' },
+            icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
+            badge: registrationCount || undefined,
+          },
+        ]
+      : []),
   ];
 
   const handleNav = (id: ActiveTab) => {
@@ -55,13 +71,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const isLocked = Boolean(profile?.locked && profile?.className);
+
   return (
     <header className="sticky top-0 z-40 felt-surface-stage border-b-2 border-stage-deep/80 shadow-[0_4px_18px_rgba(12,43,48,0.28)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-[72px] flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 md:h-[72px] flex items-center justify-between gap-2.5">
         {/* Brand */}
         <button
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2.5 group focus:outline-none text-left"
+          className="flex items-center gap-2.5 group focus:outline-none text-left shrink-0"
         >
           <img
             src="./images/laiberlab-logo.jpg"
@@ -69,41 +87,41 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="w-10 h-10 md:w-11 md:h-11 rounded-xl object-cover border-2 border-cream-light/85 shadow-[0_3px_0_#1E5E8C] group-hover:-translate-y-0.5 group-hover:-rotate-2 transition-transform shrink-0"
           />
           <div className="leading-tight">
-            <div className="font-display font-bold text-lg md:text-xl text-cream-light tracking-tight flex items-center gap-1.5">
+            <div className="font-display font-bold text-base md:text-lg text-cream-light tracking-tight flex items-center gap-1.5 whitespace-nowrap">
               AI or Behind
-              <span className="hidden sm:inline-block font-hand text-[11px] font-bold bg-mustard text-espresso px-2 py-0.5 rounded-full -rotate-2">
+              <span className="hidden xl:inline-block font-hand text-[11px] font-bold bg-mustard text-espresso px-2 py-0.5 rounded-full -rotate-2">
                 26–27
               </span>
             </div>
-            <div className="text-[11px] text-cream-light/70 font-medium hidden sm:block">
-              {lang === 'vi' ? 'Cổng ôn thi & đăng ký trường THPT' : 'School Mock Exam & Registration Hub'}
+            <div className="text-[11px] text-cream-light/70 font-medium hidden sm:block whitespace-nowrap">
+              {lang === 'vi' ? 'LaiberLab · THPT' : 'LaiberLab · High School'}
             </div>
           </div>
         </button>
 
-        {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-2 bg-stage-deep/65 p-1.5 rounded-2xl border-2 border-dashed border-cream-light/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.28)]">
+        {/* Desktop Nav — single-line felt patches */}
+        <nav className="hidden lg:flex items-center gap-1.5 bg-stage-deep/65 p-1.5 rounded-2xl border-2 border-dashed border-cream-light/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.28)] shrink-0">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleNav(item.id)}
-                className={`felt-nav-tab px-4 py-2 text-sm font-bold flex items-center gap-2 ${
+                className={`felt-nav-tab px-3.5 py-2 text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   active
                     ? 'felt-nav-tab-active'
                     : 'felt-nav-tab-idle text-cream-light/85 hover:text-cream-light hover:bg-stage-soft/45'
                 }`}
               >
-                {active && <WoodenButton size={14} color="#D25A43" threadColor="#FFF6E5" />}
+                {active && <WoodenButton size={13} color="#D25A43" threadColor="#FFF6E5" />}
                 {item.icon}
                 <span>{item.label[lang]}</span>
                 {item.badge !== undefined && (
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border border-dashed ${
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-terracotta text-cream-light border-cream-light/60'
-                        : 'bg-mustard text-espresso border-espresso/30'
+                        ? 'bg-terracotta text-cream-light'
+                        : 'bg-mustard text-espresso'
                     }`}
                   >
                     {item.badge}
@@ -115,37 +133,58 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2">
-          {/* Google Sign-In Felt Button */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Google User / Sign-In */}
           {user ? (
-            <div className="hidden sm:flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-2xl bg-cream-light text-espresso border-2 border-cream-edge shadow-[0_3px_0_#C3B297]">
-              <button
-                type="button"
-                onClick={onEditProfile}
-                title={lang === 'vi' ? 'Đổi tên & Khóa (K32–K34)' : 'Edit name & cohort'}
-                className="flex items-center gap-1.5 text-left hover:opacity-80 transition-opacity"
-              >
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={profile?.displayName ?? user.displayName ?? 'Google user'}
-                    className="w-7 h-7 rounded-xl object-cover border border-espresso/20"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <WoodenButton size={22} color="#24646B" threadColor="#FBF7F0" />
-                )}
-                <span className="text-xs font-extrabold max-w-[105px] truncate">
-                  {profile?.displayName || user.displayName || user.email?.split('@')[0]}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-lg bg-terracotta text-cream-light text-[10px] font-extrabold">
-                  {profile?.cohort || 'Chọn K'}
-                </span>
-              </button>
+            <div className="hidden sm:flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-2xl bg-cream-light text-espresso border-2 border-cream-edge shadow-[0_3px_0_#C3B297] shrink-0">
+              {isLocked ? (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={profile?.displayName ?? 'User'}
+                      className="w-7 h-7 rounded-xl object-cover border border-espresso/20 shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <WoodenButton size={20} color="#24646B" threadColor="#FBF7F0" />
+                  )}
+                  <span className="text-xs font-extrabold max-w-[108px] truncate">
+                    {profile?.displayName}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-terracotta text-cream-light text-[10px] font-extrabold whitespace-nowrap">
+                    <Lock className="w-2.5 h-2.5" />
+                    {profile?.className || profile?.cohort}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenProfileSetup}
+                  className="flex items-center gap-1.5 whitespace-nowrap hover:opacity-80"
+                >
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName ?? 'User'}
+                      className="w-7 h-7 rounded-xl object-cover border border-espresso/20 shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <WoodenButton size={20} color="#24646B" threadColor="#FBF7F0" />
+                  )}
+                  <span className="text-xs font-extrabold max-w-[100px] truncate">
+                    {profile?.displayName || user.displayName || user.email?.split('@')[0]}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-lg bg-mustard text-espresso text-[10px] font-extrabold whitespace-nowrap">
+                    {lang === 'vi' ? 'Chọn lớp' : 'Pick class'}
+                  </span>
+                </button>
+              )}
               <button
                 onClick={onLogout}
                 title={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
-                className="p-1 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors"
+                className="p-1 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors shrink-0"
                 aria-label="Sign out"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -155,16 +194,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onGoogleLogin}
               disabled={authLoading}
-              className="hidden sm:inline-flex felt-btn items-center gap-1.5 px-3.5 py-2 bg-cream-light text-espresso text-xs font-extrabold"
+              className="hidden sm:inline-flex felt-btn items-center gap-1.5 px-3.5 py-2 bg-cream-light text-espresso text-xs font-extrabold whitespace-nowrap shrink-0"
             >
               <GoogleGlyph />
-              <span>{lang === 'vi' ? 'Google' : 'Sign in'}</span>
+              <span>{lang === 'vi' ? 'Đăng nhập' : 'Sign in'}</span>
             </button>
           )}
 
-          {/* Language Switch — sewn two-button cloth toggle */}
+          {/* Clean single-pill Language Switch */}
           <div
-            className="flex items-center gap-1 bg-stage-deep/85 p-1 rounded-2xl border-2 border-dashed border-cream-light/25 shadow-[inset_0_2px_4px_rgba(0,0,0,0.28)]"
+            className="flex items-center bg-stage-deep/85 p-1 rounded-xl border border-cream-light/25 shrink-0"
             role="group"
             aria-label="Language"
           >
@@ -172,9 +211,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={code}
                 onClick={() => onLangChange(code)}
-                className={`px-2.5 py-1 rounded-xl text-xs font-extrabold uppercase transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
                   lang === code
-                    ? 'felt-btn bg-mustard text-espresso !border !border-espresso/20 !shadow-[0_3px_0_#9F6D10]'
+                    ? 'bg-mustard text-espresso shadow-[0_2px_0_#9F6D10]'
                     : 'text-cream-light/70 hover:text-cream-light'
                 }`}
               >
@@ -186,7 +225,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Mobile Hamburger */}
           <button
             onClick={() => setMobileOpen((v) => !v)}
-            className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25"
+            className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25 shrink-0"
             aria-label="Toggle Menu"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -224,20 +263,30 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {user ? (
             <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-cream-light text-espresso">
-              <button
-                onClick={() => {
-                  setMobileOpen(false);
-                  onEditProfile();
-                }}
-                className="flex items-center gap-2 text-xs font-extrabold truncate"
-              >
-                <span className="truncate">
-                  {profile?.displayName || user.displayName || user.email}
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] shrink-0">
-                  {profile?.cohort || 'Chọn K'}
-                </span>
-              </button>
+              {isLocked ? (
+                <div className="flex items-center gap-2 text-xs font-extrabold truncate">
+                  <span className="truncate">{profile?.displayName}</span>
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] shrink-0">
+                    <Lock className="w-2.5 h-2.5" />
+                    {profile?.className}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenProfileSetup();
+                  }}
+                  className="flex items-center gap-2 text-xs font-extrabold truncate"
+                >
+                  <span className="truncate">
+                    {profile?.displayName || user.displayName || user.email}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-mustard text-espresso text-[10px] shrink-0">
+                    Chọn lớp
+                  </span>
+                </button>
+              )}
               <button
                 onClick={onLogout}
                 className="text-xs font-extrabold text-terracotta inline-flex items-center gap-1 shrink-0"

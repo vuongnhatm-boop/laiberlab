@@ -12,6 +12,7 @@ import {
   fetchStudentProfileCloud,
   formatAuthError,
   handleGoogleRedirectResult,
+  isAdminUser,
   isFirebaseConfigured,
   saveAttemptCloud,
   saveStudentProfileCloud,
@@ -52,6 +53,13 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const isAdmin = isAdminUser(user);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'admin') {
+      setActiveTab('home');
+    }
+  }, [isAdmin, activeTab]);
 
   useEffect(() => {
     handleGoogleRedirectResult()
@@ -109,8 +117,8 @@ export default function App() {
       }
 
       setProfile(resolved);
-      // Prompt student to set name + K32/K33/K34 right after Google Sign-In
-      if (!resolved || !resolved.cohort) {
+      // Prompt student once to set name + K32/K33/K34 + class (locked after saving)
+      if (!resolved || !resolved.cohort || !resolved.className || !resolved.locked) {
         setProfileModalOpen(true);
       }
     });
@@ -118,14 +126,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSaveProfile = async (displayName: string, cohort: Cohort) => {
+  const handleSaveProfile = async (displayName: string, cohort: Cohort, className: string) => {
     if (!user) return;
+    if (profile?.locked && !isAdmin) return;
     setProfileSaving(true);
     const nextProfile: StudentProfile = {
       uid: user.uid,
       email: user.email || '',
       displayName,
       cohort,
+      className,
+      locked: true,
       photoURL: user.photoURL || undefined,
       updatedAt: new Date().toISOString(),
     };
@@ -138,16 +149,16 @@ export default function App() {
       setProfileModalOpen(false);
       setNotice(
         lang === 'vi'
-          ? `Đã lưu hồ sơ: ${displayName} · ${cohort}`
-          : `Profile saved: ${displayName} · ${cohort}`
+          ? `Đã lưu & khóa hồ sơ: ${displayName} · ${cohort} (${className})`
+          : `Profile locked: ${displayName} · ${cohort} (${className})`
       );
     } catch (err) {
       console.warn('Failed to save profile to Firestore:', err);
       setProfileModalOpen(false);
       setNotice(
         lang === 'vi'
-          ? `Đã lưu cục bộ: ${displayName} · ${cohort} (chưa ghi được Firestore — hãy kiểm tra Rules laiberlab_profiles).`
-          : `Saved locally: ${displayName} · ${cohort} (Firestore rule missing for laiberlab_profiles).`
+          ? `Đã lưu & khóa cục bộ: ${displayName} · ${cohort} (${className}).`
+          : `Saved & locked locally: ${displayName} · ${cohort} (${className}).`
       );
     } finally {
       setProfileSaving(false);
@@ -217,9 +228,12 @@ export default function App() {
         registrationCount={registrations.length}
         user={user}
         profile={profile}
+        isAdmin={isAdmin}
         authLoading={authLoading}
         onGoogleLogin={handleGoogleLogin}
-        onEditProfile={() => setProfileModalOpen(true)}
+        onOpenProfileSetup={() => {
+          if (!profile?.locked) setProfileModalOpen(true);
+        }}
         onLogout={handleLogout}
       />
 
@@ -239,7 +253,7 @@ export default function App() {
         </div>
       )}
 
-      {user && (
+      {user && (!profile?.locked || !profile?.className) && (
         <ProfileSetupModal
           open={profileModalOpen}
           lang={lang}
@@ -247,7 +261,6 @@ export default function App() {
           initialProfile={profile}
           saving={profileSaving}
           onSave={handleSaveProfile}
-          onClose={profile ? () => setProfileModalOpen(false) : undefined}
         />
       )}
 
@@ -284,13 +297,15 @@ export default function App() {
             authLoading={authLoading}
             authError={authError}
             onGoogleLogin={handleGoogleLogin}
-            onEditProfile={() => setProfileModalOpen(true)}
+            onEditProfile={() => {
+              if (!profile?.locked) setProfileModalOpen(true);
+            }}
             onRegistered={(records) => setRegistrations(records)}
             onStartExam={() => handleStartExam('genai')}
           />
         )}
 
-        {activeTab === 'admin' && (
+        {activeTab === 'admin' && isAdmin && (
           <AdminView
             lang={lang}
             user={user}

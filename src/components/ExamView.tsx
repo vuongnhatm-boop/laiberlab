@@ -150,13 +150,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [mode, setMode] = useState<'practice' | 'exam'>('practice');
   const [sessionLang, setSessionLang] = useState<Lang>(lang);
   const [studentName, setStudentName] = useState(profile?.displayName ?? '');
-  const [className, setClassName] = useState(profile?.cohort ?? '');
+  const [className, setClassName] = useState(profile?.className ?? profile?.cohort ?? '');
   const [schoolName, setSchoolName] = useState('');
 
   useEffect(() => {
     if (!profile) return;
-    setStudentName((prev) => prev || profile.displayName);
-    setClassName((prev) => prev || profile.cohort);
+    setStudentName(profile.displayName);
+    setClassName(profile.className || profile.cohort);
   }, [profile]);
 
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
@@ -481,9 +481,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </label>
                 <input
                   value={studentName}
+                  disabled={Boolean(profile?.locked)}
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder={lang === 'vi' ? 'VD: Nguyễn Minh Anh' : 'e.g. Nguyen Minh Anh'}
-                  className="w-full px-4 py-2.5 rounded-xl bg-cream/70 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
+                  className="w-full px-4 py-2.5 rounded-xl bg-cream/70 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
                 />
               </div>
               <div>
@@ -492,9 +493,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </label>
                 <input
                   value={className}
+                  disabled={Boolean(profile?.locked && profile?.className)}
                   onChange={(e) => setClassName(e.target.value)}
                   placeholder="VD: 11A1"
-                  className="w-full px-4 py-2.5 rounded-xl bg-cream/70 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
+                  className="w-full px-4 py-2.5 rounded-xl bg-cream/70 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
                 />
               </div>
               <div>

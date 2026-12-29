@@ -11,10 +11,10 @@ import {
   ExternalLink,
   Gift,
   Globe2,
-  Mail,
   Phone,
   ShieldCheck,
   Sparkles,
+  Trophy,
   Users,
 } from 'lucide-react';
 import {
@@ -127,8 +127,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
                 <p className="text-cream-light/90 text-base sm:text-lg leading-relaxed max-w-xl">
                   {lang === 'vi'
-                    ? 'Sân chơi AI chuẩn quốc tế của Viettel × IIG Việt Nam (Pearson – Certiport) dành riêng cho học sinh THPT toàn quốc. Luyện thi đủ 6 dạng câu hỏi ngay tại đây và đăng ký giữ suất trường mình!'
-                    : 'Vietnam’s national AI arena by Viettel × IIG Vietnam (Pearson–Certiport) for high school students. Practice all 6 official question types and register your team today!'}
+                    ? '“Không AI bị bỏ lại phía sau” — Cuộc thi AI đầu tiên tại Việt Nam tích hợp chuẩn đánh giá quốc tế Pearson – Certiport do Viettel × IIG Việt Nam tổ chức dành riêng cho học sinh THPT toàn quốc.'
+                    : '“No One Left Behind in AI” — Vietnam’s first high school AI competition integrated with global Pearson–Certiport certifications, organized by Viettel × IIG Vietnam.'}
                 </p>
 
                 {/* Primary CTAs — Plush sewn felt puppet patch buttons */}
@@ -323,6 +323,24 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                     </p>
                   </motion.div>
                 ))}
+              </div>
+
+              {/* Missing official info from aiorbehind.vn/ve-cuoc-thi: Collective school/DOET award + Pearson CEO signed certificate */}
+              <div className="rounded-2xl bg-mustard-soft border-2 border-dashed border-mustard p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-terracotta-dark flex items-center gap-1.5">
+                    <Trophy className="w-4 h-4" />
+                    {lang === 'vi' ? 'Giải thưởng Tập thể (Sở GD&ĐT & Nhà trường)' : 'Collective School & DOET Award'}
+                  </div>
+                  <p className="text-xs sm:text-sm text-espresso leading-relaxed">
+                    {lang === 'vi'
+                      ? 'Sở GD&ĐT và nhà trường có đội đạt Giải Nhất hoặc Giải Nhì nhận giải thưởng tập thể từ BTC; chứng chỉ quốc tế Gen AI & AI–ITS do Tổng Giám đốc Tập đoàn Pearson ký.'
+                      : 'Schools and DOETs with 1st or 2nd place teams receive collective awards; international certificates are signed by the CEO of Pearson.'}
+                  </p>
+                </div>
+                <span className="shrink-0 px-3.5 py-2 rounded-xl bg-stage text-mustard font-display font-extrabold text-base sm:text-lg shadow-felt-sm whitespace-nowrap">
+                  {COMPETITION_FACTS.collectivePrize} / {lang === 'vi' ? 'giải' : 'award'}
+                </span>
               </div>
             </div>
           </div>
@@ -691,17 +709,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             <div className="font-bold text-mustard uppercase tracking-wider mb-2">
               {lang === 'vi' ? 'Liên hệ Ban Tổ chức' : 'Organizer Contact'}
             </div>
-            <div className="flex items-center gap-2">
-              <Mail className="w-4 h-4 text-mustard" />
-              <a href={`mailto:${COMPETITION_FACTS.email}`} className="hover:underline">
-                {COMPETITION_FACTS.email}
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <Phone className="w-4 h-4 text-mustard shrink-0" />
+              <a href={`tel:${COMPETITION_FACTS.hotline}`} className="hover:text-mustard transition-colors">
+                {COMPETITION_FACTS.hotline}
               </a>
             </div>
-            <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-mustard" />
-              <span>{COMPETITION_FACTS.hotline}</span>
-            </div>
-            <div className="text-cream-light/65">{COMPETITION_FACTS.hotlineHours[lang]}</div>
           </div>
           <div className="space-y-2 text-xs text-cream-light/85">
             <div className="font-bold text-mustard uppercase tracking-wider mb-2">

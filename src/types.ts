@@ -9,6 +9,8 @@ export interface StudentProfile {
   email: string;
   displayName: string;
   cohort: Cohort;
+  className: string;
+  locked?: boolean;
   photoURL?: string;
   updatedAt: string;
 }
