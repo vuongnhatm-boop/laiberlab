@@ -13,6 +13,7 @@ export interface StudentProfile {
   locked?: boolean;
   photoURL?: string;
   updatedAt: string;
+  lastLoginAt?: string;
 }
 
 export interface LocalizedText {

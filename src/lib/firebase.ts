@@ -172,6 +172,21 @@ export async function saveStudentProfileCloud(profile: StudentProfile): Promise<
   await setDoc(doc(db, PROFILES_COL, profile.uid), cleanUndefined(profile));
 }
 
+export async function updateStudentLastLoginCloud(uid: string): Promise<void> {
+  if (!db) return;
+  await updateDoc(doc(db, PROFILES_COL, uid), {
+    lastLoginAt: new Date().toISOString(),
+  });
+}
+
+export async function fetchAllProfilesCloud(): Promise<StudentProfile[]> {
+  if (!db) return [];
+  const snap = await getDocs(collection(db, PROFILES_COL));
+  return snap.docs
+    .map((d) => d.data() as StudentProfile)
+    .sort((a, b) => (b.lastLoginAt || b.updatedAt || '').localeCompare(a.lastLoginAt || a.updatedAt || ''));
+}
+
 export async function fetchRegistrationsCloud(): Promise<RegistrationRecord[]> {
   if (!db) return [];
   const q = query(collection(db, REGISTRATIONS_COL), orderBy('createdAt', 'desc'));

@@ -15,8 +15,8 @@ import {
   updateRegistrationStatusCloud,
   type FirebaseUser,
 } from '../lib/firebase';
-import { exportBM01Csv, saveRegistrations } from '../lib/storage';
-import type { ExamAttempt, Lang, RegistrationRecord } from '../types';
+import { exportBM01Csv } from '../lib/storage';
+import type { ExamAttempt, Lang, RegistrationRecord, StudentProfile } from '../types';
 import { StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface AdminViewProps {
@@ -24,6 +24,7 @@ interface AdminViewProps {
   user?: FirebaseUser | null;
   registrations: RegistrationRecord[];
   attempts: ExamAttempt[];
+  profiles?: StudentProfile[];
   onRegistrationsChange: (records: RegistrationRecord[]) => void;
 }
 
@@ -32,6 +33,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   user = null,
   registrations,
   attempts,
+  profiles = [],
   onRegistrationsChange,
 }) => {
   const [query, setQuery] = useState('');
@@ -71,47 +73,52 @@ export const AdminView: React.FC<AdminViewProps> = ({
     });
   }, [registrations, query, statusFilter]);
 
-  const setStatus = (id: string, status: RegistrationRecord['status']) => {
-    const next = registrations.map((r) => (r.id === id ? { ...r, status } : r));
-    saveRegistrations(next);
-    if (isFirebaseConfigured && user) {
-      updateRegistrationStatusCloud(id, status).catch((err) =>
-        console.warn('Firestore status update skipped:', err)
+  const setStatus = async (id: string, status: RegistrationRecord['status']) => {
+    try {
+      await updateRegistrationStatusCloud(id, status);
+      onRegistrationsChange(registrations.map((r) => (r.id === id ? { ...r, status } : r)));
+    } catch (err) {
+      window.alert(
+        lang === 'vi'
+          ? `Không cập nhật được trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
+          : `Failed to update status on server.`
       );
     }
-    onRegistrationsChange(next);
   };
 
-  const removeRecord = (id: string) => {
-    const next = registrations.filter((r) => r.id !== id);
-    saveRegistrations(next);
-    if (isFirebaseConfigured && user) {
-      deleteRegistrationCloud(id).catch((err) =>
-        console.warn('Firestore delete skipped:', err)
+  const removeRecord = async (id: string) => {
+    try {
+      await deleteRegistrationCloud(id);
+      onRegistrationsChange(registrations.filter((r) => r.id !== id));
+    } catch (err) {
+      window.alert(
+        lang === 'vi'
+          ? `Không xóa được trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
+          : `Failed to delete record on server.`
       );
     }
-    onRegistrationsChange(next);
   };
 
-  const clearAllRecords = () => {
+  const clearAllRecords = async () => {
     if (
       !window.confirm(
         lang === 'vi'
-          ? 'Xóa toàn bộ danh sách đăng ký để làm mới?'
-          : 'Clear all registrations to start fresh?'
+          ? 'Xóa toàn bộ danh sách đăng ký trên máy chủ để làm mới?'
+          : 'Clear all registrations on the server to start fresh?'
       )
     ) {
       return;
     }
-    if (isFirebaseConfigured && user) {
-      for (const rec of registrations) {
-        deleteRegistrationCloud(rec.id).catch((err) =>
-          console.warn('Firestore delete skipped:', err)
-        );
-      }
+    try {
+      await Promise.all(registrations.map((rec) => deleteRegistrationCloud(rec.id)));
+      onRegistrationsChange([]);
+    } catch (err) {
+      window.alert(
+        lang === 'vi'
+          ? `Không xóa được toàn bộ trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
+          : `Failed to clear all on server.`
+      );
     }
-    saveRegistrations([]);
-    onRegistrationsChange([]);
   };
 
   return (
@@ -371,6 +378,58 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Signed-in Student Accounts Synced on Firestore */}
+        <div className="bg-cream-light rounded-[26px] p-5 sm:p-6 shadow-felt stitched-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display font-bold text-xl text-espresso">
+              {lang === 'vi'
+                ? 'Tài khoản học sinh đã đăng nhập trên máy chủ'
+                : 'Synced Student Accounts on Server'}
+            </h2>
+            <span className="px-3 py-1 rounded-full bg-stage text-cream-light text-xs font-extrabold">
+              {profiles.length} {lang === 'vi' ? 'tài khoản' : 'accounts'}
+            </span>
+          </div>
+          {profiles.length === 0 ? (
+            <p className="text-sm text-espresso-muted">
+              {lang === 'vi'
+                ? 'Chưa có tài khoản học sinh nào đồng bộ trên Firestore.'
+                : 'No student accounts synced to Firestore yet.'}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[540px]">
+                <thead>
+                  <tr className="border-b-2 border-dashed border-espresso/15 text-[11px] uppercase text-espresso-muted">
+                    <th className="py-2 pr-3">{lang === 'vi' ? 'Học sinh' : 'Student'}</th>
+                    <th className="py-2 px-3">Email</th>
+                    <th className="py-2 px-3">{lang === 'vi' ? 'Khóa / Lớp' : 'Cohort / Class'}</th>
+                    <th className="py-2 pl-3 text-right">{lang === 'vi' ? 'Đăng nhập gần nhất' : 'Last Login'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-dashed divide-espresso/10">
+                  {profiles.map((p) => (
+                    <tr key={p.uid}>
+                      <td className="py-2.5 pr-3 font-bold text-espresso">{p.displayName}</td>
+                      <td className="py-2.5 px-3 text-espresso-muted">{p.email}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold">
+                          {p.cohort} · {p.className}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pl-3 text-right text-xs text-espresso-muted">
+                        {p.lastLoginAt || p.updatedAt
+                          ? new Date(p.lastLoginAt || p.updatedAt).toLocaleString('vi-VN')
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Recent Mock Exam Attempts */}

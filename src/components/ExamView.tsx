@@ -44,7 +44,6 @@ import { QUESTION_BANK } from '../data/questions';
 import {
   deterministicShuffle,
   isQuestionAnswered,
-  saveAttempt,
   scoreQuestion,
 } from '../lib/storage';
 import type {
@@ -409,7 +408,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
       disqualifiedReason: opts?.reason,
     };
 
-    saveAttempt(newAttempt);
     onAttemptSaved(newAttempt);
     setAttempt(newAttempt);
     setPhase('result');

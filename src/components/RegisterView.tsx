@@ -12,11 +12,9 @@ import {
 import { COMPETITION_FACTS } from '../data/competition';
 import {
   deleteRegistrationCloud,
-  isFirebaseConfigured,
   saveRegistrationCloud,
   type FirebaseUser,
 } from '../lib/firebase';
-import { addRegistration, saveRegistrations } from '../lib/storage';
 import type { Lang, RegistrationRecord, StudentProfile } from '../types';
 import { FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
@@ -48,6 +46,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   const [preferredLang, setPreferredLang] = useState<Lang>(lang);
   const [zaloPhone, setZaloPhone] = useState('');
   const [consent, setConsent] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justRegistered, setJustRegistered] = useState(false);
 
@@ -98,7 +97,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
   const isPhoneValid = /^0\d{8,10}$/.test(normalizePhone(zaloPhone));
 
-  const handleQuickRegister = () => {
+  const handleQuickRegister = async () => {
     setErrorMsg(null);
     if (!user) {
       onGoogleLogin?.();
@@ -155,17 +154,24 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       ],
     };
 
-    const all = addRegistration(record);
-    if (isFirebaseConfigured && user) {
-      saveRegistrationCloud(record, user).catch((err) =>
-        console.warn('Firestore save registration skipped:', err)
+    setSubmitting(true);
+    try {
+      await saveRegistrationCloud(record, user);
+      onRegistered([record, ...registrations]);
+      setJustRegistered(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMsg(
+        lang === 'vi'
+          ? `Không lưu được đơn lên máy chủ Firestore: ${msg}`
+          : `Failed to save registration on server: ${msg}`
       );
+    } finally {
+      setSubmitting(false);
     }
-    onRegistered(all);
-    setJustRegistered(true);
   };
 
-  const handleWithdraw = () => {
+  const handleWithdraw = async () => {
     if (!myRegistration) return;
     const ok = window.confirm(
       lang === 'vi'
@@ -174,17 +180,24 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     );
     if (!ok) return;
 
-    const next = registrations.filter((r) => r.id !== myRegistration.id);
-    saveRegistrations(next);
-    if (isFirebaseConfigured && user) {
-      deleteRegistrationCloud(myRegistration.id).catch((err) =>
-        console.warn('Firestore withdraw skipped:', err)
+    setSubmitting(true);
+    try {
+      await deleteRegistrationCloud(myRegistration.id);
+      const next = registrations.filter((r) => r.id !== myRegistration.id);
+      onRegistered(next);
+      setJustRegistered(false);
+      setZaloPhone(myRegistration.members[0]?.phone || '');
+      setErrorMsg(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMsg(
+        lang === 'vi'
+          ? `Không rút được đơn trên máy chủ Firestore: ${msg}`
+          : `Failed to withdraw registration on server: ${msg}`
       );
+    } finally {
+      setSubmitting(false);
     }
-    onRegistered(next);
-    setJustRegistered(false);
-    setZaloPhone(myRegistration.members[0]?.phone || '');
-    setErrorMsg(null);
   };
 
   return (
@@ -421,12 +434,18 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <button
                   type="button"
                   onClick={handleQuickRegister}
-                  disabled={!isPhoneValid || !consent}
+                  disabled={!isPhoneValid || !consent || submitting}
                   className="felt-btn inline-flex items-center gap-2.5 px-9 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
                 >
                   <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                   <ClipboardCheck className="w-5 h-5" />
-                  {lang === 'vi' ? 'Ấn để Đăng ký ngay' : 'Register Now'}
+                  {submitting
+                    ? lang === 'vi'
+                      ? 'Đang gửi lên máy chủ…'
+                      : 'Saving to server…'
+                    : lang === 'vi'
+                      ? 'Ấn để Đăng ký ngay'
+                      : 'Register Now'}
                 </button>
               </div>
             </div>

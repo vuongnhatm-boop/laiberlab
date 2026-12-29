@@ -1,8 +1,5 @@
-import type { ExamAttempt, ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
+import type { ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
 
-const REGISTRATIONS_KEY = 'ai_or_behind_registrations_v2';
-const ATTEMPTS_KEY = 'ai_or_behind_attempts_v2';
-const PROFILES_KEY = 'ai_or_behind_profiles_v1';
 const SESSION_COOKIE_NAME = 'aob_student_session';
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
@@ -23,8 +20,7 @@ export function loadSessionCookie(): StudentProfile | null {
       .split('; ')
       .find((row) => row.startsWith(prefix));
     if (!entry) return null;
-    const raw = decodeURIComponent(entry.slice(prefix.length));
-    return JSON.parse(raw) as StudentProfile;
+    return JSON.parse(decodeURIComponent(entry.slice(prefix.length))) as StudentProfile;
   } catch {
     return null;
   }
@@ -37,76 +33,6 @@ export function clearSessionCookie(): void {
   } catch {
     // Ignore
   }
-}
-
-export function loadStudentProfileLocal(uid: string): StudentProfile | null {
-  try {
-    const raw = localStorage.getItem(PROFILES_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, StudentProfile>;
-    return map[uid] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveStudentProfileLocal(profile: StudentProfile): void {
-  try {
-    const raw = localStorage.getItem(PROFILES_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, StudentProfile>) : {};
-    map[profile.uid] = profile;
-    localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
-export function loadRegistrations(): RegistrationRecord[] {
-  try {
-    const raw = localStorage.getItem(REGISTRATIONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveRegistrations(records: RegistrationRecord[]): void {
-  try {
-    localStorage.setItem(REGISTRATIONS_KEY, JSON.stringify(records));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
-export function addRegistration(record: RegistrationRecord): RegistrationRecord[] {
-  const existing = loadRegistrations();
-  const next = [record, ...existing];
-  saveRegistrations(next);
-  return next;
-}
-
-export function loadAttempts(): ExamAttempt[] {
-  try {
-    const raw = localStorage.getItem(ATTEMPTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveAttempt(attempt: ExamAttempt): ExamAttempt[] {
-  const existing = loadAttempts();
-  const next = [attempt, ...existing].slice(0, 50);
-  try {
-    localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore quota errors
-  }
-  return next;
 }
 
 export function isQuestionAnswered(question: ExamQuestion, answer?: UserAnswer): boolean {
@@ -211,10 +137,10 @@ export function exportBM01Csv(records: RegistrationRecord[]): void {
         [
           idx++,
           rec.id,
-          rec.type === 'team' ? 'Nhóm (3-5 HS)' : 'Cá nhân (chờ ghép nhóm)',
+          rec.type === 'team' ? 'Nhóm (3-5 HS)' : 'Cá nhân',
           rec.teamName || '',
           m.fullName,
-          m.role === 'leader' ? 'Nhóm trưởng' : 'Thành viên',
+          m.role === 'leader' ? 'Thí sinh' : 'Thành viên',
           m.dob,
           m.cohort || '',
           m.className,
@@ -231,8 +157,8 @@ export function exportBM01Csv(records: RegistrationRecord[]): void {
           rec.status === 'qualified'
             ? 'Đủ ĐK Vòng 2'
             : rec.status === 'verified'
-            ? 'Đã duyệt'
-            : 'Chờ duyệt',
+              ? 'Đã duyệt'
+              : 'Chờ duyệt',
           rec.latestScore ?? '',
           new Date(rec.createdAt).toLocaleDateString('vi-VN'),
         ]

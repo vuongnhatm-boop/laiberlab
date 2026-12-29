@@ -735,8 +735,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 pt-5 border-t border-dashed border-cream-light/20 text-center text-[11px] text-cream-light/60">
           {lang === 'vi'
-            ? `Cổng ôn thi thử & đăng ký nội bộ trường THPT · Dữ liệu lưu trên trình duyệt của bạn (hỗ trợ xuất BM01 CSV). Tham chiếu CV ${COMPETITION_FACTS.docNumber}.`
-            : `Internal school mock exam & registration portal · Data saved locally in your browser (supports BM01 CSV export). Based on Notice ${COMPETITION_FACTS.docNumber}.`}
+            ? `Cổng ôn thi thử & đăng ký nội bộ trường THPT · Dữ liệu lưu trực tiếp trên máy chủ Cloud Firestore. Tham chiếu CV ${COMPETITION_FACTS.docNumber}.`
+            : `Internal school mock exam & registration portal · Data stored exclusively on Cloud Firestore. Based on Notice ${COMPETITION_FACTS.docNumber}.`}
         </div>
       </footer>
     </div>

@@ -7,6 +7,7 @@ import { Navbar } from './components/Navbar';
 import { ProfileSetupModal } from './components/ProfileSetupModal';
 import { RegisterView } from './components/RegisterView';
 import {
+  fetchAllProfilesCloud,
   fetchAttemptsCloud,
   fetchRegistrationsCloud,
   fetchStudentProfileCloud,
@@ -19,17 +20,13 @@ import {
   signInWithGoogle,
   signOutUser,
   subscribeAuth,
+  updateStudentLastLoginCloud,
   type FirebaseUser,
 } from './lib/firebase';
 import {
   clearSessionCookie,
-  loadAttempts,
-  loadRegistrations,
   loadSessionCookie,
-  loadStudentProfileLocal,
-  saveRegistrations,
   saveSessionCookie,
-  saveStudentProfileLocal,
 } from './lib/storage';
 import type {
   ActiveTab,
@@ -45,10 +42,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [lang, setLang] = useState<Lang>('vi');
   const [examTrack, setExamTrack] = useState<TrackId>('genai');
-  const [registrations, setRegistrations] = useState<RegistrationRecord[]>(() =>
-    loadRegistrations()
-  );
-  const [attempts, setAttempts] = useState<ExamAttempt[]>(() => loadAttempts());
+  // Data is managed & synced on Cloud Firestore; cookie caches only the active student profile for fast reload
+  const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
+  const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
+  const [allProfiles, setAllProfiles] = useState<StudentProfile[]>([]);
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(() => loadSessionCookie());
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -83,53 +80,72 @@ export default function App() {
       setUser(nextUser);
       if (!nextUser) {
         setProfile(null);
+        setRegistrations([]);
+        setAttempts([]);
+        setAllProfiles([]);
         setProfileModalOpen(false);
         return;
       }
 
-      // 1. Load localStorage / 30-day cookie profile immediately for snappy UX
-      let resolved: StudentProfile | null =
-        loadStudentProfileLocal(nextUser.uid) ??
-        (() => {
-          const c = loadSessionCookie();
-          return c && c.uid === nextUser.uid ? c : null;
-        })();
-
-      // 2. Sync profile & data from Firestore
-      if (isFirebaseConfigured) {
-        try {
-          const cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
-          if (cloudProfile) {
-            resolved = cloudProfile;
-            saveStudentProfileLocal(cloudProfile);
-          }
-        } catch (err) {
-          console.warn('Profile fetch skipped:', err);
-        }
-
-        try {
-          const [cloudRegs, cloudAtts] = await Promise.all([
-            fetchRegistrationsCloud(),
-            fetchAttemptsCloud(),
-          ]);
-          if (cloudRegs.length > 0) {
-            setRegistrations(cloudRegs);
-            saveRegistrations(cloudRegs);
-          }
-          if (cloudAtts.length > 0) {
-            setAttempts(cloudAtts);
-          }
-        } catch (err) {
-          console.warn('Firestore sync skipped:', err);
-        }
+      if (!isFirebaseConfigured) {
+        setNotice(
+          lang === 'vi'
+            ? 'Chưa cấu hình máy chủ Firebase.'
+            : 'Firebase server is not configured.'
+        );
+        return;
       }
 
-      if (resolved) {
-        saveSessionCookie(resolved);
+      const cachedCookie = loadSessionCookie();
+      if (cachedCookie && cachedCookie.uid === nextUser.uid) {
+        setProfile(cachedCookie);
       }
-      setProfile(resolved);
-      // Prompt student once to set name + K32/K33/K34 + class (locked after saving)
-      if (!resolved || !resolved.cohort || !resolved.className || !resolved.locked) {
+
+      let cloudProfile: StudentProfile | null = null;
+      try {
+        cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
+        if (cloudProfile) {
+          const refreshed: StudentProfile = {
+            ...cloudProfile,
+            lastLoginAt: new Date().toISOString(),
+          };
+          cloudProfile = refreshed;
+          saveSessionCookie(refreshed);
+          updateStudentLastLoginCloud(nextUser.uid).catch(() => {});
+        }
+      } catch (err) {
+        console.warn('Firestore profile fetch error:', err);
+        setNotice(
+          lang === 'vi'
+            ? 'Không đọc được hồ sơ từ máy chủ Firestore (hãy kiểm tra Rules laiberlab_profiles).'
+            : 'Failed to load profile from Firestore.'
+        );
+      }
+
+      try {
+        const [cloudRegs, cloudAtts] = await Promise.all([
+          fetchRegistrationsCloud(),
+          fetchAttemptsCloud(),
+        ]);
+        setRegistrations(cloudRegs);
+        setAttempts(cloudAtts);
+
+        if (isAdminUser(nextUser)) {
+          const profiles = await fetchAllProfilesCloud();
+          setAllProfiles(profiles);
+        }
+      } catch (err) {
+        console.warn('Firestore data fetch error:', err);
+        setNotice(
+          lang === 'vi'
+            ? 'Không đọc được dữ liệu từ máy chủ Firestore (hãy kiểm tra Rules laiberlab_*).'
+            : 'Failed to load server data from Firestore.'
+        );
+      }
+
+      setProfile(cloudProfile);
+      // Prompt student once to set name + K32/K33/K34 + class (locked after saving on server)
+      if (!cloudProfile || !cloudProfile.cohort || !cloudProfile.className || !cloudProfile.locked) {
         setProfileModalOpen(true);
       }
     });
@@ -141,6 +157,7 @@ export default function App() {
     if (!user) return;
     if (profile?.locked && !isAdmin) return;
     setProfileSaving(true);
+    const now = new Date().toISOString();
     const nextProfile: StudentProfile = {
       uid: user.uid,
       email: user.email || '',
@@ -149,28 +166,26 @@ export default function App() {
       className,
       locked: true,
       photoURL: user.photoURL || undefined,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
+      lastLoginAt: now,
     };
-    saveStudentProfileLocal(nextProfile);
-    saveSessionCookie(nextProfile);
-    setProfile(nextProfile);
     try {
-      if (isFirebaseConfigured) {
-        await saveStudentProfileCloud(nextProfile);
-      }
+      await saveStudentProfileCloud(nextProfile);
+      saveSessionCookie(nextProfile);
+      setProfile(nextProfile);
       setProfileModalOpen(false);
       setNotice(
         lang === 'vi'
-          ? `Đã lưu & khóa hồ sơ: ${displayName} · ${cohort} (${className})`
-          : `Profile locked: ${displayName} · ${cohort} (${className})`
+          ? `Đã lưu & đồng bộ hồ sơ lên máy chủ: ${displayName} · ${cohort} (${className})`
+          : `Profile saved & synced to server: ${displayName} · ${cohort} (${className})`
       );
     } catch (err) {
-      console.warn('Failed to save profile to Firestore:', err);
-      setProfileModalOpen(false);
+      console.error('Failed to save profile to Firestore:', err);
+      const msg = err instanceof Error ? err.message : String(err);
       setNotice(
         lang === 'vi'
-          ? `Đã lưu & khóa cục bộ: ${displayName} · ${cohort} (${className}).`
-          : `Saved & locked locally: ${displayName} · ${cohort} (${className}).`
+          ? `Lỗi đồng bộ hồ sơ lên máy chủ Firestore: ${msg}`
+          : `Failed to sync profile to Firestore: ${msg}`
       );
     } finally {
       setProfileSaving(false);
@@ -181,8 +196,8 @@ export default function App() {
     if (!isFirebaseConfigured) {
       setNotice(
         lang === 'vi'
-          ? 'Chưa gắn biến môi trường Firebase (VITE_FIREBASE_*). Hãy kiểm tra .env.local hoặc Vercel.'
-          : 'Firebase env vars (VITE_FIREBASE_*) are not configured yet.'
+          ? 'Chưa gắn biến môi trường Firebase (VITE_FIREBASE_*).'
+          : 'Firebase env vars (VITE_FIREBASE_*) are not configured.'
       );
       return;
     }
@@ -212,6 +227,9 @@ export default function App() {
     await signOutUser();
     clearSessionCookie();
     setProfile(null);
+    setRegistrations([]);
+    setAttempts([]);
+    setAllProfiles([]);
     setProfileModalOpen(false);
     setNotice(lang === 'vi' ? 'Đã đăng xuất khỏi tài khoản Google.' : 'Signed out of Google.');
   };
@@ -222,11 +240,25 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAttemptSaved = (attempt: ExamAttempt) => {
-    setAttempts(loadAttempts());
-    if (isFirebaseConfigured && user) {
-      saveAttemptCloud(attempt, user).catch((err) =>
-        console.warn('Failed to save attempt to Firestore:', err)
+  const handleAttemptSaved = async (attempt: ExamAttempt) => {
+    if (!user) {
+      setNotice(
+        lang === 'vi'
+          ? 'Hãy đăng nhập Google để lưu kết quả thi lên máy chủ!'
+          : 'Sign in with Google to save exam results to the server!'
+      );
+      return;
+    }
+    try {
+      await saveAttemptCloud(attempt, user);
+      setAttempts((prev) => [attempt, ...prev]);
+    } catch (err) {
+      console.error('Failed to save attempt to Firestore:', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setNotice(
+        lang === 'vi'
+          ? `Không lưu được kết quả lên máy chủ Firestore: ${msg}`
+          : `Failed to save result to Firestore: ${msg}`
       );
     }
   };
@@ -326,6 +358,7 @@ export default function App() {
             user={user}
             registrations={registrations}
             attempts={attempts}
+            profiles={allProfiles}
             onRegistrationsChange={(records) => setRegistrations(records)}
           />
         )}
