@@ -25,6 +25,7 @@ import {
 } from './lib/firebase';
 import {
   clearSessionCookie,
+  loadProfileBackupLocal,
   loadSessionCookie,
   saveSessionCookie,
 } from './lib/storage';
@@ -97,56 +98,68 @@ export default function App() {
       }
 
       const cachedCookie = loadSessionCookie();
-      if (cachedCookie && cachedCookie.uid === nextUser.uid) {
-        setProfile(cachedCookie);
+      const cachedLocal = loadProfileBackupLocal(nextUser.uid);
+      let resolved: StudentProfile | null =
+        (cachedCookie && cachedCookie.uid === nextUser.uid ? cachedCookie : null) ??
+        cachedLocal;
+
+      if (resolved) {
+        setProfile(resolved);
       }
 
-      let cloudProfile: StudentProfile | null = null;
-      try {
-        cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
-        if (cloudProfile) {
-          const refreshed: StudentProfile = {
-            ...cloudProfile,
-            lastLoginAt: new Date().toISOString(),
-          };
-          cloudProfile = refreshed;
-          saveSessionCookie(refreshed);
-          updateStudentLastLoginCloud(nextUser.uid).catch(() => {});
+      if (isFirebaseConfigured) {
+        try {
+          const cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
+          if (cloudProfile) {
+            const refreshed: StudentProfile = {
+              ...cloudProfile,
+              lastLoginAt: new Date().toISOString(),
+            };
+            resolved = refreshed;
+            saveSessionCookie(refreshed);
+            updateStudentLastLoginCloud(nextUser.uid).catch(() => {});
+          } else if (resolved?.locked) {
+            saveStudentProfileCloud(resolved).catch(() => {});
+          }
+        } catch (err) {
+          console.warn('Firestore profile fetch error (keeping cached cookie profile):', err);
+          if (!resolved) {
+            setNotice(
+              lang === 'vi'
+                ? 'Lỗi quyền Firestore (laiberlab_profiles) — kiểm tra Rules trên ielts-e38b4!'
+                : 'Firestore read denied — check laiberlab_profiles rules on ielts-e38b4!'
+            );
+          }
         }
-      } catch (err) {
-        console.warn('Firestore profile fetch error:', err);
-        setNotice(
-          lang === 'vi'
-            ? 'Không đọc được hồ sơ từ máy chủ Firestore (hãy kiểm tra Rules laiberlab_profiles).'
-            : 'Failed to load profile from Firestore.'
-        );
-      }
 
-      try {
-        const [cloudRegs, cloudAtts] = await Promise.all([
-          fetchRegistrationsCloud(),
-          fetchAttemptsCloud(),
-        ]);
-        setRegistrations(cloudRegs);
-        setAttempts(cloudAtts);
+        try {
+          const [cloudRegs, cloudAtts] = await Promise.all([
+            fetchRegistrationsCloud(),
+            fetchAttemptsCloud(),
+          ]);
+          setRegistrations(cloudRegs);
+          setAttempts(cloudAtts);
 
-        if (isAdminUser(nextUser)) {
-          const profiles = await fetchAllProfilesCloud();
-          setAllProfiles(profiles);
+          if (isAdminUser(nextUser)) {
+            const profiles = await fetchAllProfilesCloud();
+            setAllProfiles(profiles);
+          }
+        } catch (err) {
+          console.warn('Firestore data fetch error:', err);
+          setNotice(
+            lang === 'vi'
+              ? 'Lỗi quyền Firestore (laiberlab_*) — cần Publish Rules trên ielts-e38b4 để đồng bộ toàn bộ dữ liệu.'
+              : 'Firestore permission denied on laiberlab_* — publish rules on ielts-e38b4.'
+          );
         }
-      } catch (err) {
-        console.warn('Firestore data fetch error:', err);
-        setNotice(
-          lang === 'vi'
-            ? 'Không đọc được dữ liệu từ máy chủ Firestore (hãy kiểm tra Rules laiberlab_*).'
-            : 'Failed to load server data from Firestore.'
-        );
       }
 
-      setProfile(cloudProfile);
-      // Prompt student once to set name + K32/K33/K34 + class (locked after saving on server)
-      if (!cloudProfile || !cloudProfile.cohort || !cloudProfile.className || !cloudProfile.locked) {
+      setProfile(resolved);
+      // Only prompt setup if NO locked profile exists in Firestore, cookie, OR localStorage!
+      if (!resolved || !resolved.cohort || !resolved.className || !resolved.locked) {
         setProfileModalOpen(true);
+      } else {
+        setProfileModalOpen(false);
       }
     });
     return unsub;
@@ -169,23 +182,24 @@ export default function App() {
       updatedAt: now,
       lastLoginAt: now,
     };
+    // Persist cookie + localStorage backup immediately so user never gets trapped in the setup modal!
+    saveSessionCookie(nextProfile);
+    setProfile(nextProfile);
+    setProfileModalOpen(false);
     try {
       await saveStudentProfileCloud(nextProfile);
-      saveSessionCookie(nextProfile);
-      setProfile(nextProfile);
-      setProfileModalOpen(false);
       setNotice(
         lang === 'vi'
-          ? `Đã lưu & đồng bộ hồ sơ lên máy chủ: ${displayName} · ${cohort} (${className})`
-          : `Profile saved & synced to server: ${displayName} · ${cohort} (${className})`
+          ? `Đã lưu & đồng bộ hồ sơ: ${displayName} · ${cohort} (${className})`
+          : `Profile saved & synced: ${displayName} · ${cohort} (${className})`
       );
     } catch (err) {
       console.error('Failed to save profile to Firestore:', err);
-      const msg = err instanceof Error ? err.message : String(err);
+      const code = (err as { code?: string })?.code ?? '';
       setNotice(
         lang === 'vi'
-          ? `Lỗi đồng bộ hồ sơ lên máy chủ Firestore: ${msg}`
-          : `Failed to sync profile to Firestore: ${msg}`
+          ? `Đã nhớ trên cookie (${displayName} · ${cohort} ${className}), nhưng Firestore báo lỗi [${code || 'permission-denied'}] — cần Publish Rules laiberlab_profiles trên ielts-e38b4!`
+          : `Saved in cookie, but Firestore returned [${code || 'permission-denied'}] — publish laiberlab_profiles rules on ielts-e38b4!`
       );
     } finally {
       setProfileSaving(false);

@@ -1,9 +1,33 @@
 import type { ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
 
+const PROFILES_KEY = 'aob_student_profiles_v2';
 const SESSION_COOKIE_NAME = 'aob_student_session';
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
+export function saveProfileBackupLocal(profile: StudentProfile): void {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, StudentProfile>) : {};
+    map[profile.uid] = profile;
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadProfileBackupLocal(uid: string): StudentProfile | null {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, StudentProfile>;
+    return map[uid] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveSessionCookie(profile: StudentProfile): void {
+  saveProfileBackupLocal(profile);
   try {
     const payload = encodeURIComponent(JSON.stringify(profile));
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';

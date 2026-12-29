@@ -92,8 +92,8 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
       aria-modal="true"
       aria-labelledby="profile-setup-title"
     >
-      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-[28px] bg-cream-light p-6 sm:p-8 shadow-felt-deep stitched-card border-2 border-cream-edge">
-        <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-[28px] bg-cream-light p-5 sm:p-7 shadow-felt-deep border-2 border-cream-edge">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
               {user.photoURL ? (
