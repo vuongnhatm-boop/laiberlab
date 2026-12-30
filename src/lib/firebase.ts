@@ -19,10 +19,10 @@ import {
   getDoc,
   getDocs,
   getFirestore,
-  orderBy,
   query,
   setDoc,
   updateDoc,
+  where,
   type Firestore,
 } from 'firebase/firestore';
 import type { ExamAttempt, RegistrationRecord, StudentProfile } from '../types';
@@ -187,11 +187,21 @@ export async function fetchAllProfilesCloud(): Promise<StudentProfile[]> {
     .sort((a, b) => (b.lastLoginAt || b.updatedAt || '').localeCompare(a.lastLoginAt || a.updatedAt || ''));
 }
 
-export async function fetchRegistrationsCloud(): Promise<RegistrationRecord[]> {
-  if (!db) return [];
-  const q = query(collection(db, REGISTRATIONS_COL), orderBy('createdAt', 'desc'));
+export function formatFirestoreErrorCode(err: unknown): string {
+  const code = (err as { code?: string })?.code;
+  if (code) return code;
+  return err instanceof Error ? err.message : String(err);
+}
+
+export async function fetchRegistrationsCloud(user: User | null): Promise<RegistrationRecord[]> {
+  if (!db || !user) return [];
+  const q = isAdminUser(user)
+    ? collection(db, REGISTRATIONS_COL)
+    : query(collection(db, REGISTRATIONS_COL), where('ownerUid', '==', user.uid));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ ...(d.data() as RegistrationRecord), id: d.id }));
+  return snap.docs
+    .map((d) => ({ ...(d.data() as RegistrationRecord), id: d.id }))
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
 export async function saveRegistrationCloud(
@@ -220,11 +230,15 @@ export async function deleteRegistrationCloud(id: string): Promise<void> {
   await deleteDoc(doc(db, REGISTRATIONS_COL, id));
 }
 
-export async function fetchAttemptsCloud(): Promise<ExamAttempt[]> {
-  if (!db) return [];
-  const q = query(collection(db, ATTEMPTS_COL), orderBy('completedAt', 'desc'));
+export async function fetchAttemptsCloud(user: User | null): Promise<ExamAttempt[]> {
+  if (!db || !user) return [];
+  const q = isAdminUser(user)
+    ? collection(db, ATTEMPTS_COL)
+    : query(collection(db, ATTEMPTS_COL), where('ownerUid', '==', user.uid));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ ...(d.data() as ExamAttempt), id: d.id }));
+  return snap.docs
+    .map((d) => ({ ...(d.data() as ExamAttempt), id: d.id }))
+    .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
 }
 
 export async function saveAttemptCloud(

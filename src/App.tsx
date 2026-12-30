@@ -12,6 +12,7 @@ import {
   fetchRegistrationsCloud,
   fetchStudentProfileCloud,
   formatAuthError,
+  formatFirestoreErrorCode,
   handleGoogleRedirectResult,
   isAdminUser,
   isFirebaseConfigured,
@@ -132,24 +133,41 @@ export default function App() {
           }
         }
 
-        try {
-          const [cloudRegs, cloudAtts] = await Promise.all([
-            fetchRegistrationsCloud(),
-            fetchAttemptsCloud(),
-          ]);
-          setRegistrations(cloudRegs);
-          setAttempts(cloudAtts);
-
-          if (isAdminUser(nextUser)) {
+        const failedCols: string[] = [];
+        let lastCode = '';
+        const [regsRes, attsRes] = await Promise.allSettled([
+          fetchRegistrationsCloud(nextUser),
+          fetchAttemptsCloud(nextUser),
+        ]);
+        if (regsRes.status === 'fulfilled') {
+          setRegistrations(regsRes.value);
+        } else {
+          failedCols.push('laiberlab_registrations');
+          lastCode = formatFirestoreErrorCode(regsRes.reason);
+          console.warn('Firestore registrations fetch error:', regsRes.reason);
+        }
+        if (attsRes.status === 'fulfilled') {
+          setAttempts(attsRes.value);
+        } else {
+          failedCols.push('laiberlab_attempts');
+          lastCode = formatFirestoreErrorCode(attsRes.reason);
+          console.warn('Firestore attempts fetch error:', attsRes.reason);
+        }
+        if (isAdminUser(nextUser)) {
+          try {
             const profiles = await fetchAllProfilesCloud();
             setAllProfiles(profiles);
+          } catch (err) {
+            failedCols.push('laiberlab_profiles');
+            lastCode = formatFirestoreErrorCode(err);
+            console.warn('Firestore all-profiles fetch error:', err);
           }
-        } catch (err) {
-          console.warn('Firestore data fetch error:', err);
+        }
+        if (failedCols.length > 0) {
           setNotice(
             lang === 'vi'
-              ? 'Lỗi quyền Firestore (laiberlab_*) — cần Publish Rules trên ielts-e38b4 để đồng bộ toàn bộ dữ liệu.'
-              : 'Firestore permission denied on laiberlab_* — publish rules on ielts-e38b4.'
+              ? `Lỗi Firestore [${lastCode}] trên ${failedCols.join(', ')} — kiểm tra & Publish Rules trong Firebase Console (ielts-e38b4).`
+              : `Firestore error [${lastCode}] on ${failedCols.join(', ')} — check & publish Rules in Firebase Console (ielts-e38b4).`
           );
         }
       }
