@@ -84,6 +84,7 @@ export interface UserAnswer {
   orderedIds?: string[];
   matchMap?: Record<string, string>;
   flagged?: boolean;
+  touched?: boolean;
 }
 
 export interface DomainScoreBreakdown {

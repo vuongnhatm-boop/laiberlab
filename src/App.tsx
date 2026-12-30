@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { AdminView } from './components/AdminView';
-import { ExamView } from './components/ExamView';
+import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
 import { Navbar } from './components/Navbar';
 import { ProfileSetupModal } from './components/ProfileSetupModal';
-import { RegisterView } from './components/RegisterView';
+
+const ExamView = lazy(() => import('./components/ExamView').then((m) => ({ default: m.ExamView })));
+const RegisterView = lazy(() =>
+  import('./components/RegisterView').then((m) => ({ default: m.RegisterView }))
+);
+const AdminView = lazy(() => import('./components/AdminView').then((m) => ({ default: m.AdminView })));
 import {
   fetchAllProfilesCloud,
   fetchAttemptsCloud,
@@ -53,51 +57,58 @@ export default function App() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authHydrating, setAuthHydrating] = useState(true);
+  const [cloudLoading, setCloudLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const langRef = useRef<Lang>(lang);
+  langRef.current = lang;
   const isAdmin = isAdminUser(user);
 
   useEffect(() => {
-    if (!isAdmin && activeTab === 'admin') {
+    if (!authHydrating && !isAdmin && activeTab === 'admin') {
       setActiveTab('home');
     }
-  }, [isAdmin, activeTab]);
+  }, [authHydrating, isAdmin, activeTab]);
 
   useEffect(() => {
     handleGoogleRedirectResult()
       .then((redirectUser) => {
         if (redirectUser) {
           setNotice(
-            lang === 'vi'
+            langRef.current === 'vi'
               ? `Đã đăng nhập Google: ${redirectUser.displayName || redirectUser.email}`
               : `Signed in as ${redirectUser.displayName || redirectUser.email}`
           );
         }
       })
       .catch((err) => {
-        setNotice(formatAuthError(err, lang));
+        setNotice(formatAuthError(err, langRef.current));
       });
 
     const unsub = subscribeAuth(async (nextUser) => {
       setUser(nextUser);
+      setAuthHydrating(false);
       if (!nextUser) {
         setProfile(null);
         setRegistrations([]);
         setAttempts([]);
         setAllProfiles([]);
+        setCloudLoading(false);
         setProfileModalOpen(false);
         return;
       }
 
       if (!isFirebaseConfigured) {
         setNotice(
-          lang === 'vi'
+          langRef.current === 'vi'
             ? 'Chưa cấu hình máy chủ Firebase.'
             : 'Firebase server is not configured.'
         );
         return;
       }
 
+      setCloudLoading(true);
       const cachedCookie = loadSessionCookie();
       const cachedLocal = loadProfileBackupLocal(nextUser.uid);
       let resolved: StudentProfile | null =
@@ -126,7 +137,7 @@ export default function App() {
           console.warn('Firestore profile fetch error (keeping cached cookie profile):', err);
           if (!resolved) {
             setNotice(
-              lang === 'vi'
+              langRef.current === 'vi'
                 ? 'Lỗi quyền Firestore (laiberlab_profiles) — kiểm tra Rules trên ielts-e38b4!'
                 : 'Firestore read denied — check laiberlab_profiles rules on ielts-e38b4!'
             );
@@ -165,13 +176,14 @@ export default function App() {
         }
         if (failedCols.length > 0) {
           setNotice(
-            lang === 'vi'
+            langRef.current === 'vi'
               ? `Lỗi Firestore [${lastCode}] trên ${failedCols.join(', ')} — kiểm tra & Publish Rules trong Firebase Console (ielts-e38b4).`
               : `Firestore error [${lastCode}] on ${failedCols.join(', ')} — check & publish Rules in Firebase Console (ielts-e38b4).`
           );
         }
       }
 
+      setCloudLoading(false);
       setProfile(resolved);
       // Only prompt setup if NO locked profile exists in Firestore, cookie, OR localStorage!
       if (!resolved || !resolved.cohort || !resolved.className || !resolved.locked) {
@@ -181,7 +193,6 @@ export default function App() {
       }
     });
     return unsub;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSaveProfile = async (displayName: string, cohort: Cohort, className: string) => {
@@ -338,6 +349,7 @@ export default function App() {
           initialProfile={profile}
           saving={profileSaving}
           onSave={handleSaveProfile}
+          onLogout={handleLogout}
         />
       )}
 
@@ -353,48 +365,62 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'exam' && (
-          <ExamView
-            lang={lang}
-            initialTrack={examTrack}
-            profile={profile}
-            attempts={attempts}
-            onAttemptSaved={handleAttemptSaved}
-            onGoRegister={() => {
-              setActiveTab('register');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="felt-surface-cream min-h-[60vh] flex items-center justify-center p-10 text-sm font-bold text-espresso-muted">
+              {lang === 'vi' ? 'Đang tải trang…' : 'Loading view…'}
+            </div>
+          }
+        >
+          {activeTab === 'exam' && (
+            <ExamView
+              lang={lang}
+              initialTrack={examTrack}
+              profile={profile}
+              attempts={attempts}
+              onAttemptSaved={handleAttemptSaved}
+              onGoRegister={() => {
+                setActiveTab('register');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          )}
 
-        {activeTab === 'register' && (
-          <RegisterView
-            lang={lang}
-            user={user}
-            profile={profile}
-            registrations={registrations}
-            authLoading={authLoading}
-            authError={authError}
-            onGoogleLogin={handleGoogleLogin}
-            onOpenProfileSetup={() => {
-              if (!profile?.locked) setProfileModalOpen(true);
-            }}
-            onRegistered={(records) => setRegistrations(records)}
-            onStartExam={() => handleStartExam('genai')}
-          />
-        )}
+          {activeTab === 'register' && (
+            <RegisterView
+              lang={lang}
+              user={user}
+              profile={profile}
+              registrations={registrations}
+              isAdmin={isAdmin}
+              loading={cloudLoading}
+              authLoading={authLoading}
+              authError={authError}
+              onGoogleLogin={handleGoogleLogin}
+              onOpenProfileSetup={() => {
+                if (!profile?.locked) setProfileModalOpen(true);
+              }}
+              onRegistered={(records) => setRegistrations(records)}
+              onStartExam={() => handleStartExam('genai')}
+            />
+          )}
 
-        {activeTab === 'admin' && isAdmin && (
-          <AdminView
-            lang={lang}
-            user={user}
-            registrations={registrations}
-            attempts={attempts}
-            profiles={allProfiles}
-            onRegistrationsChange={(records) => setRegistrations(records)}
-          />
-        )}
+          {activeTab === 'admin' && isAdmin && (
+            <AdminView
+              lang={lang}
+              user={user}
+              registrations={registrations}
+              attempts={attempts}
+              profiles={allProfiles}
+              loading={cloudLoading}
+              onNotice={setNotice}
+              onRegistrationsChange={(records) => setRegistrations(records)}
+            />
+          )}
+        </Suspense>
       </main>
+
+      <Footer lang={lang} />
     </div>
   );
 }

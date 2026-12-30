@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Lock, Sparkles } from 'lucide-react';
+import { CheckCircle2, Lock, LogOut, Sparkles } from 'lucide-react';
 import { COHORT_CLASSES } from '../data/competition';
 import type { Cohort, Lang, StudentProfile } from '../types';
 import type { FirebaseUser } from '../lib/firebase';
@@ -12,6 +12,7 @@ interface ProfileSetupModalProps {
   initialProfile: StudentProfile | null;
   saving?: boolean;
   onSave: (displayName: string, cohort: Cohort, className: string) => Promise<void>;
+  onLogout?: () => void;
 }
 
 const COHORTS: { id: Cohort; label: { vi: string; en: string }; color: string }[] = [
@@ -27,6 +28,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
   initialProfile,
   saving = false,
   onSave,
+  onLogout,
 }) => {
   const [displayName, setDisplayName] = useState(
     initialProfile?.displayName || user.displayName || ''
@@ -160,7 +162,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                     onClick={() => handleCohortChange(item.id)}
                     className={`felt-btn flex flex-col items-center justify-center py-3.5 px-2 ${
                       selected
-                        ? `${item.color} -translate-y-0.5 ring-4 ring-mustard/60 -rotate-1`
+                        ? `${item.color} -translate-y-0.5 ring-4 ring-stage/70 -rotate-1`
                         : 'bg-cream-warm text-espresso opacity-85 hover:opacity-100'
                     }`}
                   >
@@ -203,7 +205,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                       className={`felt-btn py-2.5 px-2 text-sm font-extrabold ${
                         active
                           ? 'bg-terracotta text-cream-light ring-2 ring-mustard -rotate-1'
-                          : 'bg-white text-espresso'
+                          : 'bg-cream-light text-espresso'
                       }`}
                     >
                       {cls}
@@ -245,6 +247,20 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
                 ? 'Xác nhận & Khóa hồ sơ'
                 : 'Confirm & Lock Profile'}
           </button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              disabled={saving}
+              className="w-full py-2.5 text-xs font-bold text-espresso-muted hover:text-terracotta-dark inline-flex items-center justify-center gap-1.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {lang === 'vi'
+                ? 'Đăng xuất / Đổi tài khoản Google khác'
+                : 'Sign out / Switch Google account'}
+            </button>
+          )}
         </form>
       </div>
     </div>

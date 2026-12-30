@@ -237,7 +237,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
           <rect x="14" y="34" width="54" height="44" rx="8" fill="#24646B" />
           <text x="41" y="54" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">PDF</text>
           <text x="41" y="65" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">DOCS</text>
-          <path d="M70 56 L88 56" stroke="#2B231D" strokeWidth="2.5" markerEnd="url(#arr)" />
+          <path d="M70 56 L88 56" stroke="#2B231D" strokeWidth="2.5" />
           <rect x="90" y="34" width="50" height="44" rx="8" fill="#E5A931" />
           <text x="115" y="59" textAnchor="middle" fill="#2B231D" fontSize="8" fontWeight="700">LLM</text>
           <path d="M142 56 L158 56" stroke="#2B231D" strokeWidth="2.5" />

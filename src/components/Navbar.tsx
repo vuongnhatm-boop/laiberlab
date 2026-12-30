@@ -51,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     badge?: string | number;
   }[] = [
     { id: 'home', label: { vi: 'Giới thiệu', en: 'Overview' }, icon: <Home className="w-4 h-4 shrink-0" /> },
-    { id: 'exam', label: { vi: 'Thi thử AI', en: 'Mock Exam' }, icon: <Sparkles className="w-4 h-4 shrink-0" />, badge: '6 dạng' },
+    { id: 'exam', label: { vi: 'Thi thử AI', en: 'Mock Exam' }, icon: <Sparkles className="w-4 h-4 shrink-0" />, badge: lang === 'vi' ? '6 dạng' : '6 types' },
     { id: 'register', label: { vi: 'Đăng ký', en: 'Register' }, icon: <ClipboardList className="w-4 h-4 shrink-0" /> },
     ...(isAdmin
       ? [
@@ -79,7 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Brand */}
         <button
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2.5 group focus:outline-none text-left shrink-0"
+          className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard rounded-xl text-left shrink-0"
         >
           <img
             src="./images/laiberlab-logo.jpg"
@@ -107,7 +107,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={item.id}
                 onClick={() => handleNav(item.id)}
-                className={`felt-nav-tab px-3.5 py-2 text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                aria-current={active ? 'page' : undefined}
+                className={`felt-nav-tab px-2.5 xl:px-3.5 py-2 text-xs xl:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   active
                     ? 'felt-nav-tab-active'
                     : 'felt-nav-tab-idle text-cream-light/85 hover:text-cream-light hover:bg-stage-soft/45'
@@ -118,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>{item.label[lang]}</span>
                 {item.badge !== undefined && (
                   <span
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
+                    className={`hidden xl:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-terracotta text-cream-light'
                         : 'bg-mustard text-espresso'
@@ -149,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ) : (
                     <WoodenButton size={20} color="#24646B" threadColor="#FBF7F0" />
                   )}
-                  <span className="text-xs font-extrabold max-w-[108px] truncate">
+                  <span className="text-xs font-extrabold max-w-[76px] xl:max-w-[108px] truncate">
                     {profile?.displayName}
                   </span>
                   <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-terracotta text-cream-light text-[10px] font-extrabold whitespace-nowrap">
@@ -184,8 +185,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onLogout}
                 title={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
-                className="p-1 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors shrink-0"
-                aria-label="Sign out"
+                className="p-2 -mr-1 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+                aria-label={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -225,7 +226,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Mobile Hamburger */}
           <button
             onClick={() => setMobileOpen((v) => !v)}
-            className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25 shrink-0"
+            aria-expanded={mobileOpen}
+            className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard"
             aria-label="Toggle Menu"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -283,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {profile?.displayName || user.displayName || user.email}
                   </span>
                   <span className="px-1.5 py-0.5 rounded bg-mustard text-espresso text-[10px] shrink-0">
-                    Chọn lớp
+                    {lang === 'vi' ? 'Chọn lớp' : 'Pick class'}
                   </span>
                 </button>
               )}

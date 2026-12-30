@@ -73,7 +73,10 @@ export function isQuestionAnswered(question: ExamQuestion, answer?: UserAnswer):
         (s) => typeof answer.trueFalseMap?.[s.id] === 'boolean'
       );
     case 'order':
-      return (answer.orderedIds?.length ?? 0) === (question.orderedSteps?.length ?? 0);
+      return Boolean(
+        answer.touched &&
+          (answer.orderedIds?.length ?? 0) === (question.orderedSteps?.length ?? 0)
+      );
     case 'match':
       return (question.matchPairs ?? []).every((p) => Boolean(answer.matchMap?.[p.id]));
     default:
@@ -114,9 +117,11 @@ export function scoreQuestion(question: ExamQuestion, answer?: UserAnswer): numb
     case 'order': {
       const expected = (question.orderedSteps ?? []).map((s) => s.id);
       const actual = answer.orderedIds ?? [];
-      if (expected.length === 0 || actual.length !== expected.length) return 0;
+      if (expected.length === 0 || actual.length !== expected.length || !answer.touched) return 0;
       const exactMatches = expected.filter((id, idx) => actual[idx] === id).length;
-      return exactMatches === expected.length ? 1 : exactMatches >= expected.length - 1 ? 0.5 : 0;
+      if (exactMatches === expected.length) return 1;
+      // In any non-identity permutation of distinct IDs, minimum mismatch is a 2-element swap (N - 2)
+      return expected.length >= 3 && exactMatches >= expected.length - 2 ? 0.5 : 0;
     }
     case 'match': {
       const pairs = question.matchPairs ?? [];

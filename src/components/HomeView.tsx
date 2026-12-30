@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Gift,
   Globe2,
-  Phone,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -26,6 +25,7 @@ import {
   PRIZES,
   TIMELINE_STEPS,
 } from '../data/competition';
+import { QUESTION_BANK } from '../data/questions';
 import type { ActiveTab, Lang, TrackId } from '../types';
 import { BuntingGarland, FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
@@ -74,6 +74,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
   const genDomains = DOMAINS.filter((d) => d.track === 'genai');
   const itsDomains = DOMAINS.filter((d) => d.track === 'ai-its');
+  const genCount = QUESTION_BANK.filter((q) => q.track === 'genai').length;
+  const itsCount = QUESTION_BANK.filter((q) => q.track === 'ai-its').length;
 
   return (
     <div className="w-full">
@@ -86,11 +88,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             <img
               src="./images/hero-puppet-stage.jpg"
               alt="Sân khấu búp bê vải nỉ AI or Behind với học sinh THPT Việt Nam và robot AI"
+              width={1344}
+              height={756}
               className="absolute inset-0 w-full h-full object-cover object-right lg:object-center"
             />
-            {/* Smooth dark teal gradient scrim on the left so Vietnamese headline has rock-solid contrast */}
+            {/* Mobile dark overlay + desktop left gradient scrim for crisp AA contrast */}
+            <div className="absolute inset-0 bg-stage-deep/80 lg:bg-transparent pointer-events-none" />
             <div
-              className="absolute inset-0 pointer-events-none"
+              className="absolute inset-0 pointer-events-none hidden lg:block"
               style={{
                 background:
                   'linear-gradient(96deg, rgba(12,43,48,0.96) 0%, rgba(16,53,59,0.90) 40%, rgba(18,60,66,0.42) 68%, rgba(18,60,66,0.12) 100%)',
@@ -135,21 +140,21 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     onClick={() => onStartExam('genai')}
-                    className="felt-btn inline-flex items-center gap-2.5 px-7 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+                    className="felt-btn inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 bg-terracotta text-cream-light font-extrabold text-sm sm:text-base whitespace-nowrap -rotate-1"
                   >
-                    <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
-                    <Sparkles className="w-5 h-5" />
+                    <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
+                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
                     {lang === 'vi' ? 'Làm bài thi thử ngay' : 'Start Mock Exam'}
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
 
                   <button
                     onClick={() => onNavigate('register')}
-                    className="felt-btn inline-flex items-center gap-2.5 px-7 py-4 bg-cream-light text-espresso font-extrabold text-base rotate-1"
+                    className="felt-btn inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 bg-cream-light text-espresso font-extrabold text-sm sm:text-base whitespace-nowrap rotate-1"
                   >
-                    <WoodenButton size={20} color="#24646B" threadColor="#FBF7F0" />
+                    <WoodenButton size={18} color="#24646B" threadColor="#FBF7F0" />
                     {lang === 'vi' ? 'Đăng ký thi tại trường' : 'Register at School'}
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
 
@@ -469,7 +474,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <span className="px-3 py-1 rounded-full bg-mustard text-espresso font-bold text-xs">
                   {lang === 'vi' ? 'Vòng 1 & Vòng 2' : 'Round 1 & Round 2'}
                 </span>
-                <span className="text-xs font-hand text-cream-light/80">16 {lang === 'vi' ? 'câu hỏi' : 'questions'}</span>
+                <span className="text-xs font-hand text-cream-light/90">{genCount} {lang === 'vi' ? 'câu hỏi' : 'questions'}</span>
               </div>
               <h3 className="font-display font-bold text-2xl sm:text-[26px]">
                 Generative AI Foundations
@@ -505,7 +510,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <span className="px-3 py-1 rounded-full bg-terracotta text-cream-light font-bold text-xs">
                   {lang === 'vi' ? 'VCK Quốc gia · Phần 1' : 'National Finals · Part 1'}
                 </span>
-                <span className="text-xs font-hand text-espresso-muted">14 {lang === 'vi' ? 'câu hỏi' : 'questions'}</span>
+                <span className="text-xs font-hand text-espresso-muted">{itsCount} {lang === 'vi' ? 'câu hỏi' : 'questions'}</span>
               </div>
               <h3 className="font-display font-bold text-2xl sm:text-[26px]">
                 AI – IT Specialist (ITS-307)
@@ -559,15 +564,17 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-cream-light"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                      step.accent === '#E2A32D' ? 'text-espresso' : 'text-cream-light'
+                    }`}
                     style={{ backgroundColor: step.accent }}
                   >
                     {String(idx + 1).padStart(2, '0')} · {step.badge[lang]}
                   </span>
-                  <WoodenButton size={18} color={step.accent} threadColor="#FBF7F0" />
+                  <WoodenButton size={18} color={step.accent} threadColor={step.accent === '#E2A32D' ? '#2B231D' : '#FBF7F0'} />
                 </div>
                 <div className="font-display font-bold text-lg text-espresso">{step.title[lang]}</div>
-                <div className="font-hand text-xs font-bold text-terracotta mt-1">
+                <div className="font-hand text-xs font-bold text-terracotta-dark mt-1">
                   {step.date} · {step.subDate[lang]}
                 </div>
                 <p className="text-sm text-espresso-muted mt-2.5 leading-relaxed flex-1">{step.desc[lang]}</p>
@@ -603,7 +610,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                     className="felt-btn px-7 py-4 bg-terracotta text-cream-light font-extrabold text-sm sm:text-base inline-flex items-center gap-2.5 -rotate-1"
                   >
                     <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
-                    {lang === 'vi' ? 'Đăng ký cá nhân / nhóm' : 'Register Solo / Team'}
+                    {lang === 'vi' ? 'Đăng ký tham gia' : 'Register Now'}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <a
@@ -619,10 +626,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
               </div>
 
               <div className="lg:col-span-5 flex justify-center">
-                <div className="relative rounded-[24px] p-2.5 bg-cream-light shadow-felt rotate-1 max-w-md w-full">
+                <div className="relative rounded-[24px] p-2.5 bg-cream-light shadow-felt stitched-card rotate-1 max-w-md w-full">
                   <img
                     src="./images/student-team-puppets.jpg"
                     alt="Nhóm 4 học sinh búp bê vải nỉ Việt Nam cùng bóng đèn ý tưởng AI"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full aspect-[4/3] object-cover rounded-[18px] puppet-spot-frame"
                   />
                 </div>
@@ -690,55 +699,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
           </div>
         </div>
       </section>
-
-      {/* ==================== FOOTER ==================== */}
-      <footer className="felt-surface-stage text-cream-light py-10 border-t-4 border-mustard">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="space-y-2.5">
-            <div className="font-display font-bold text-xl flex items-center gap-2">
-              <FeltStar size={18} />
-              AI or Behind {COMPETITION_FACTS.season}
-            </div>
-            <p className="text-xs text-cream-light/75 leading-relaxed">
-              {lang === 'vi'
-                ? 'Đơn vị tổ chức: Tập đoàn Viettel & Tổ chức Giáo dục IIG Việt Nam (đại diện quốc gia Pearson – Certiport). Bảo trợ chuyên môn: Bộ GD&ĐT.'
-                : 'Organized by Viettel & IIG Vietnam (Pearson–Certiport national representative). Professionally endorsed by MOET Vietnam.'}
-            </p>
-          </div>
-          <div className="space-y-2 text-xs text-cream-light/85">
-            <div className="font-bold text-mustard uppercase tracking-wider mb-2">
-              {lang === 'vi' ? 'Liên hệ để được hỗ trợ' : 'Contact for Support'}
-            </div>
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <Phone className="w-4 h-4 text-mustard shrink-0" />
-              <a href={`tel:${COMPETITION_FACTS.hotline}`} className="hover:text-mustard transition-colors">
-                {COMPETITION_FACTS.hotline}
-              </a>
-            </div>
-          </div>
-          <div className="space-y-2 text-xs text-cream-light/85">
-            <div className="font-bold text-mustard uppercase tracking-wider mb-2">
-              {lang === 'vi' ? 'Liên kết chính thức' : 'Official Links'}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <a href={COMPETITION_FACTS.officialSite} target="_blank" rel="noreferrer" className="hover:text-mustard inline-flex items-center gap-1.5">
-                {COMPETITION_FACTS.officialSite} <ExternalLink className="w-3 h-3" />
-              </a>
-              <a href={COMPETITION_FACTS.bm01Url} target="_blank" rel="noreferrer" className="hover:text-mustard inline-flex items-center gap-1.5">
-                {lang === 'vi' ? 'Biểu mẫu BM01 (Cấp cơ sở)' : 'Form BM01 (School Round)'} <ExternalLink className="w-3 h-3" />
-              </a>
-              <a href={COMPETITION_FACTS.bm02Url} target="_blank" rel="noreferrer" className="hover:text-mustard inline-flex items-center gap-1.5">
-                {lang === 'vi' ? 'Biểu mẫu BM02 (Vòng loại QG)' : 'Form BM02 (National Qualifier)'} <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          </div>
-        </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 pt-5 border-t border-dashed border-cream-light/20 text-center text-[11px] text-cream-light/60">
-          {lang === 'vi'
-            ? `Cổng ôn thi thử & đăng ký nội bộ trường THPT · Dữ liệu lưu trực tiếp trên máy chủ Cloud Firestore. Tham chiếu CV ${COMPETITION_FACTS.docNumber}.`
-            : `Internal school mock exam & registration portal · Data stored exclusively on Cloud Firestore. Based on Notice ${COMPETITION_FACTS.docNumber}.`}
-        </div>
-      </footer>
     </div>
   );
 };

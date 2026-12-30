@@ -853,15 +853,15 @@ export const QUESTION_BANK: ExamQuestion[] = [
       en: 'Which curve clearly depicts OVERFITTING — memorizing training noise and hurting generalization?',
     },
     options: [
-      { id: 'a', visualKey: 'curve-good', text: { vi: 'Model A: Đường cong mượt ôm xu hướng', en: 'Model A: Smooth general trend' } },
-      { id: 'b', visualKey: 'curve-overfit', text: { vi: 'Model B: Đường gấp khúc bám từng điểm nhiễu', en: 'Model B: Jagged curve chasing every point' } },
-      { id: 'c', visualKey: 'curve-underfit', text: { vi: 'Model C: Đường thẳng quá đơn giản', en: 'Model C: Overly rigid flat line' } },
+      { id: 'a', visualKey: 'curve-good', text: { vi: 'Đường cong mượt ôm xu hướng tổng quát', en: 'Smooth curve following the general trend' } },
+      { id: 'b', visualKey: 'curve-overfit', text: { vi: 'Đường gấp khúc bám sát từng điểm nhiễu', en: 'Jagged curve chasing every noisy point' } },
+      { id: 'c', visualKey: 'curve-underfit', text: { vi: 'Đường thẳng quá đơn giản không ôm dữ liệu', en: 'Overly rigid flat line missing the trend' } },
       { id: 'd', visualKey: 'split-clean', text: { vi: 'Biểu đồ chia dữ liệu', en: 'Data split diagram' } },
     ],
     correctIds: ['b'],
     explanation: {
-      vi: 'Model B dao động quá mức để khớp mọi điểm nhiễu (high variance / overfitting); Model C là chưa khớp (underfitting); Model A cân bằng tốt nhất.',
-      en: 'Model B overfits training noise (high variance), Model C underfits (high bias), and Model A generalizes best.',
+      vi: 'Đường gấp khúc dao động quá mức để khớp mọi điểm nhiễu (high variance / overfitting); đường thẳng quá đơn giản là chưa khớp (underfitting); đường cong mượt cân bằng tốt nhất.',
+      en: 'The jagged curve overfits training noise (high variance), the flat line underfits (high bias), and the smooth curve generalizes best.',
     },
   },
   {

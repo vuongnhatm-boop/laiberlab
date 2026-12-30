@@ -404,20 +404,51 @@
 
 /* Print styles for mock certificate */
 @media print {
-  body * {
-    visibility: hidden;
+  @page {
+    margin: 12mm;
   }
-  #printable-certificate,
-  #printable-certificate * {
-    visibility: visible;
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  header,
+  footer,
+  .print\:hidden {
+    display: none !important;
   }
   #printable-certificate {
-    position: fixed;
-    inset: 16px;
-    width: calc(100% - 32px);
     box-shadow: none !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    break-inside: avoid;
   }
+}
+
+/* Respect user reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  .felt-btn,
+  .felt-option-card,
+  .animate-pulse {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Felt button extra variants */
+.felt-btn.bg-white,
+.felt-btn.bg-cream-light {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 4px rgba(43, 35, 29, 0.08),
+    0 6px 0 #c3b297,
+    0 9px 16px rgba(43, 35, 29, 0.16);
+}
+.felt-btn.bg-sage:hover:not(:disabled),
+.felt-btn.bg-sage-dark:hover:not(:disabled) {
+  transform: translateY(-2px) rotate(-0.5deg);
 }
 
 /* Custom scrollbar with craft feel */

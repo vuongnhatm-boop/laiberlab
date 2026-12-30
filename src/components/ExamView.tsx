@@ -17,7 +17,6 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import confetti from 'canvas-confetti';
 import {
   AlertTriangle,
   ArrowDown,
@@ -75,6 +74,38 @@ interface ExamViewProps {
   attempts?: ExamAttempt[];
   onAttemptSaved: (attempt: ExamAttempt) => void;
   onGoRegister: () => void;
+}
+
+/** Lightweight inline formatter for **bold**, *italic*, and `code` tokens inside question text. */
+function renderRichText(raw: string): React.ReactNode {
+  const parts = raw.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-extrabold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-cream-warm text-stage font-mono text-[0.9em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
 }
 
 const QUESTION_TYPE_LABEL: Record<QuestionType, { vi: string; en: string; color: string }> = {
@@ -233,6 +264,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondsLeft, phase, mode]);
 
+  // Keep latest mutable refs so proctoring listeners don't rebind every second
+  const violationsRef = React.useRef(0);
+  const finishExamRef = React.useRef<
+    (opts?: { disqualified?: boolean; violationsCount?: number; reason?: string }) => void
+  >(() => {});
+
   // Strict Anti-Cheat Proctoring during Exam Mode (Strike 1 = warning, Strike 2 = disqualify & cancel)
   useEffect(() => {
     if (phase !== 'running' || mode !== 'exam') return;
@@ -244,22 +281,21 @@ export const ExamView: React.FC<ExamViewProps> = ({
       if (now - lastViolationRef.current < 900) return;
       lastViolationRef.current = now;
 
-      setViolations((prev) => {
-        const next = prev + 1;
-        if (next >= 2) {
-          finishExam({
-            disqualified: true,
-            violationsCount: next,
-            reason:
-              sessionLang === 'vi'
-                ? `Hủy bài do vi phạm quy chế lần 2/2 (${reasonVi}).`
-                : `Exam cancelled after 2nd violation (${reasonEn}).`,
-          });
-        } else {
-          setWarningReason(sessionLang === 'vi' ? reasonVi : reasonEn);
-        }
-        return next;
-      });
+      const next = violationsRef.current + 1;
+      violationsRef.current = next;
+      setViolations(next);
+      if (next >= 2) {
+        finishExamRef.current({
+          disqualified: true,
+          violationsCount: next,
+          reason:
+            sessionLang === 'vi'
+              ? `Hủy bài do vi phạm quy chế lần 2/2 (${reasonVi}).`
+              : `Exam cancelled after 2nd violation (${reasonEn}).`,
+        });
+      } else {
+        setWarningReason(sessionLang === 'vi' ? reasonVi : reasonEn);
+      }
     };
 
     const onVisibilityChange = () => {
@@ -308,8 +344,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
       document.removeEventListener('paste', blockAction);
       document.removeEventListener('keydown', onKeyDown);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, mode, sessionLang, questions, answers, elapsedSeconds]);
+  }, [phase, mode, sessionLang]);
 
   const enterFullscreenSafe = () => {
     try {
@@ -350,6 +385,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     });
 
     finishedRef.current = false;
+    violationsRef.current = 0;
     lastViolationRef.current = Date.now() + 1200; // grace period while entering fullscreen
     setViolations(0);
     setWarningReason(null);
@@ -441,14 +477,20 @@ export const ExamView: React.FC<ExamViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     if (passed) {
-      confetti({
-        particleCount: 95,
-        spread: 72,
-        origin: { y: 0.62 },
-        colors: ['#E5A931', '#D25A43', '#24646B', '#5B7E62', '#FBF7F0'],
-      });
+      import('canvas-confetti')
+        .then(({ default: confetti }) => {
+          confetti({
+            particleCount: 95,
+            spread: 72,
+            origin: { y: 0.62 },
+            disableForReducedMotion: true,
+            colors: ['#E5A931', '#D25A43', '#24646B', '#5B7E62', '#FBF7F0'],
+          });
+        })
+        .catch(() => {});
     }
   };
+  finishExamRef.current = finishExam;
 
   const currentQuestion = questions[currentIdx];
   const displayOptions = useMemo(() => {
@@ -468,8 +510,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   const shuffledMatchTargets = useMemo(() => {
     if (!currentQuestion || currentQuestion.type !== 'match' || !currentQuestion.matchPairs) return [];
-    return deterministicShuffle(currentQuestion.matchPairs, currentQuestion.id + '-targets');
-  }, [currentQuestion]);
+    return deterministicShuffle(
+      currentQuestion.matchPairs,
+      `${sessionSeed}-${currentQuestion.id}-targets`
+    );
+  }, [currentQuestion, sessionSeed]);
 
   const answeredCount = questions.filter((q) => isQuestionAnswered(q, answers[q.id])).length;
   const flaggedCount = questions.filter((q) => answers[q.id]?.flagged).length;
@@ -487,7 +532,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     const oldIndex = list.indexOf(String(active.id));
     const newIndex = list.indexOf(String(over.id));
     if (oldIndex < 0 || newIndex < 0) return;
-    updateCurrentAnswer({ orderedIds: arrayMove(list, oldIndex, newIndex) });
+    updateCurrentAnswer({ orderedIds: arrayMove(list, oldIndex, newIndex), touched: true });
   };
 
   const moveOrderStep = (index: number, dir: -1 | 1) => {
@@ -495,7 +540,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     const target = index + dir;
     if (target < 0 || target >= list.length) return;
     [list[index], list[target]] = [list[target], list[index]];
-    updateCurrentAnswer({ orderedIds: list });
+    updateCurrentAnswer({ orderedIds: list, touched: true });
   };
 
   // ==================== LOBBY ====================
@@ -650,7 +695,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     : 'Partial credit: M2 (1 right, 0 wrong)=0.5 · M3=(right−wrong)/3 · Pass ≥700/1000'}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {EXAM_SETS.map((es) => {
                   const selected = activeSet.id === es.id;
                   return (
@@ -678,8 +723,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                           >
                             {es.badge[lang]}
                           </span>
-                          <span className="text-[10px] font-mono font-extrabold opacity-85">
-                            {es.questionCount} câu · {es.durationMinutes}p
+                          <span className="text-[10px] font-mono font-extrabold opacity-85 whitespace-nowrap">
+                            {lang === 'vi'
+                              ? `${es.questionCount} câu · ${es.durationMinutes}p`
+                              : `${es.questionCount}q · ${es.durationMinutes}m`}
                           </span>
                         </div>
                         <div className="font-display font-bold text-sm sm:text-[15px] leading-snug">
@@ -702,10 +749,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-dashed border-espresso/15">
               <div>
-                <label className="block text-xs font-bold text-espresso-muted mb-1.5">
+                <label htmlFor="exam-student-name" className="block text-xs font-bold text-espresso-muted mb-1.5">
                   {lang === 'vi' ? 'Họ tên (in lên chứng nhận thử)' : 'Full Name (for certificate)'}
                 </label>
                 <input
+                  id="exam-student-name"
                   value={studentName}
                   disabled={Boolean(profile?.locked)}
                   onChange={(e) => setStudentName(e.target.value)}
@@ -714,10 +762,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-espresso-muted mb-1.5">
+                <label htmlFor="exam-student-class" className="block text-xs font-bold text-espresso-muted mb-1.5">
                   {lang === 'vi' ? 'Lớp' : 'Class'}
                 </label>
                 <input
+                  id="exam-student-class"
                   value={className}
                   disabled={Boolean(profile?.locked && profile?.className)}
                   onChange={(e) => setClassName(e.target.value)}
@@ -726,10 +775,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-espresso-muted mb-1.5">
+                <label htmlFor="exam-student-school" className="block text-xs font-bold text-espresso-muted mb-1.5">
                   {lang === 'vi' ? 'Trường THPT' : 'High School'}
                 </label>
                 <input
+                  id="exam-student-school"
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
                   placeholder={lang === 'vi' ? 'VD: THPT ...' : 'e.g. ... High School'}
@@ -741,9 +791,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
               <div className="text-xs text-espresso-muted flex items-center gap-2">
                 <Lock className="w-3.5 h-3.5 text-terracotta" />
-                {lang === 'vi'
-                  ? 'Ngôn ngữ bài thi sẽ mở bằng: Tiếng Việt'
-                  : 'Exam will launch in: English'}
+                {(() => {
+                  const launchLang =
+                    mode === 'exam' && activeSet.defaultLang ? activeSet.defaultLang : lang;
+                  return lang === 'vi'
+                    ? `Ngôn ngữ bài thi sẽ mở bằng: ${launchLang === 'en' ? 'English' : 'Tiếng Việt'}`
+                    : `Exam will launch in: ${launchLang === 'en' ? 'English' : 'Vietnamese'}`;
+                })()}
               </div>
               <button
                 onClick={startExam}
@@ -911,17 +965,25 @@ export const ExamView: React.FC<ExamViewProps> = ({
     const topTraps = Object.entries(trapCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
     const summarizeAnswer = (q: ExamQuestion, ans?: UserAnswer, showCorrect = false): string => {
+      const clip = (s: string, n = 48) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
       if (q.type === 'single' || q.type === 'visual' || q.type === 'multi') {
         const ids = showCorrect ? q.correctIds ?? [] : ans?.selectedIds ?? [];
         if (ids.length === 0) return lang === 'vi' ? '(Bỏ trống)' : '(Blank)';
-        return ids.map((id) => id.toUpperCase()).join(', ');
+        return ids
+          .map((id) => {
+            const opt = q.options?.find((o) => o.id === id);
+            return opt ? clip(opt.text[lang].replace(/\*\*|\*/g, ''), 42) : id;
+          })
+          .join(' · ');
       }
       if (q.type === 'true_false') {
         const stmts = q.statements ?? [];
+        const tLabel = lang === 'vi' ? 'Đ' : 'T';
+        const fLabel = lang === 'vi' ? 'S' : 'F';
         return stmts
           .map((s, i) => {
             const v = showCorrect ? s.correct : ans?.trueFalseMap?.[s.id];
-            const txt = typeof v === 'boolean' ? (v ? 'Yes' : 'No') : '—';
+            const txt = typeof v === 'boolean' ? (v ? tLabel : fLabel) : '—';
             return `${i + 1}:${txt}`;
           })
           .join(' | ');
@@ -931,16 +993,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
         return pairs
           .map((p, i) => {
             const chosenId = showCorrect ? p.id : ans?.matchMap?.[p.id];
-            const targetIdx = chosenId ? pairs.findIndex((x) => x.id === chosenId) : -1;
-            const letter = targetIdx >= 0 ? String.fromCharCode(97 + targetIdx) : '—';
-            return `${i + 1}-${letter}`;
+            const chosenPair = chosenId ? pairs.find((x) => x.id === chosenId) : null;
+            return `${i + 1}→${chosenPair ? clip(chosenPair.target[lang], 24) : '—'}`;
           })
-          .join(', ');
+          .join(' ; ');
       }
       if (q.type === 'order') {
         const steps = q.orderedSteps ?? [];
-        const ids = showCorrect ? steps.map((s) => s.id) : ans?.orderedIds ?? [];
-        if (ids.length === 0) return lang === 'vi' ? '(Bỏ trống)' : '(Blank)';
+        const ids = showCorrect ? steps.map((s) => s.id) : ans?.touched ? ans?.orderedIds ?? [] : [];
+        if (ids.length === 0) return lang === 'vi' ? '(Chưa sắp xếp)' : '(Unordered)';
         return ids
           .map((id) => {
             const pos = steps.findIndex((s) => s.id === id);
@@ -1319,18 +1380,18 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             )}
                           </div>
 
-                          <p className="font-semibold text-sm sm:text-[15px] text-espresso">{q.prompt[lang]}</p>
+                          <p className="font-semibold text-sm sm:text-[15px] text-espresso">{renderRichText(q.prompt[lang])}</p>
 
-                          {/* Exact User vs Correct Summary Strip */}
+                          {/* Exact User vs Correct Summary Strip (uses option text, never mismatched shuffled letters) */}
                           {!full && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                               <div className="rounded-xl bg-terracotta-soft/90 border border-terracotta/40 px-3 py-2 text-terracotta-dark font-bold">
                                 {lang === 'vi' ? 'Bạn chọn: ' : 'Your answer: '}
-                                <span className="font-mono">{summarizeAnswer(q, userAnswer, false)}</span>
+                                <span className="font-medium">{summarizeAnswer(q, userAnswer, false)}</span>
                               </div>
                               <div className="rounded-xl bg-sage-soft/90 border border-sage/40 px-3 py-2 text-sage-dark font-bold">
                                 {lang === 'vi' ? 'Đáp án đúng: ' : 'Correct answer: '}
-                                <span className="font-mono">{summarizeAnswer(q, userAnswer, true)}</span>
+                                <span className="font-medium">{summarizeAnswer(q, userAnswer, true)}</span>
                               </div>
                             </div>
                           )}
@@ -1358,8 +1419,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                     }`}
                                   >
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="font-mono font-extrabold uppercase">{opt.id}.</span>
-                                      <span className="font-semibold flex-1">{opt.text[lang]}</span>
+                                      <span className="font-semibold flex-1">{renderRichText(opt.text[lang])}</span>
                                       {isWrongPick && (
                                         <span className="px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold">
                                           {lang === 'vi' ? 'Chọn sai' : 'Wrong pick'}
@@ -1645,9 +1705,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
               )}
             </div>
 
-            <h2 className="font-display font-bold text-xl sm:text-2xl text-espresso leading-snug">
-              {currentQuestion.prompt[activeLang]}
-            </h2>
+            <h1 className="font-display font-bold text-xl sm:text-2xl text-espresso leading-snug">
+              {renderRichText(currentQuestion.prompt[activeLang])}
+            </h1>
 
             {/* === 1. SINGLE CHOICE === */}
             {currentQuestion.type === 'single' && (
@@ -1674,7 +1734,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                         {displayLetter}
                       </span>
                       <span className="text-sm sm:text-[15px] text-espresso font-medium leading-relaxed pt-0.5">
-                        {opt.text[activeLang]}
+                        {renderRichText(opt.text[activeLang])}
                       </span>
                     </button>
                   );
@@ -1685,11 +1745,31 @@ export const ExamView: React.FC<ExamViewProps> = ({
             {/* === 2. MULTIPLE CHOICE === */}
             {currentQuestion.type === 'multi' && (
               <div className="space-y-3">
-                <p className="text-xs font-hand font-bold text-terracotta">
-                  {activeLang === 'vi'
-                    ? `Chọn đúng ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} đáp án.`
-                    : `Select EXACTLY ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} options.`}
-                </p>
+                {(() => {
+                  const need = currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2;
+                  const selCount = (currentAnswer.selectedIds ?? []).length;
+                  const over = selCount > need;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-hand font-bold">
+                      <span className="text-terracotta-dark">
+                        {activeLang === 'vi'
+                          ? `Chọn đúng ${need} đáp án.`
+                          : `Select EXACTLY ${need} options.`}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] ${
+                          over
+                            ? 'bg-terracotta text-cream-light'
+                            : selCount === need
+                            ? 'bg-sage text-cream-light'
+                            : 'bg-cream-warm text-espresso-muted'
+                        }`}
+                      >
+                        {selCount} / {need}
+                      </span>
+                    </div>
+                  );
+                })()}
                 {displayOptions.map((opt) => {
                   const selected = currentAnswer.selectedIds ?? [];
                   const chosen = selected.includes(opt.id);
@@ -1717,7 +1797,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                         ✓
                       </span>
                       <span className="text-sm sm:text-[15px] text-espresso font-medium leading-relaxed pt-0.5">
-                        {opt.text[activeLang]}
+                        {renderRichText(opt.text[activeLang])}
                       </span>
                     </button>
                   );
@@ -2061,14 +2141,27 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
             <button
               type="button"
-              onClick={() => finishExam()}
+              onClick={() => {
+                if (answeredCount < questions.length) {
+                  const ok = window.confirm(
+                    activeLang === 'vi'
+                      ? `Bạn còn ${questions.length - answeredCount} câu chưa trả lời. Vẫn muốn nộp bài ngay?`
+                      : `You still have ${questions.length - answeredCount} unanswered question(s). Submit anyway?`
+                  );
+                  if (!ok) return;
+                }
+                finishExam();
+              }}
               className="felt-btn w-full py-3 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
             >
               {activeLang === 'vi' ? 'Nộp bài ngay' : 'Finish & Submit'}
             </button>
             <button
               type="button"
-              onClick={() => setPhase('lobby')}
+              onClick={() => {
+                exitFullscreenSafe();
+                setPhase('lobby');
+              }}
               className="w-full py-2 text-xs font-semibold text-espresso-muted hover:text-terracotta"
             >
               {activeLang === 'vi' ? '← Thoát về chọn đề' : '← Back to Lobby'}

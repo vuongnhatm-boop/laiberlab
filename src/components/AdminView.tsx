@@ -25,6 +25,8 @@ interface AdminViewProps {
   registrations: RegistrationRecord[];
   attempts: ExamAttempt[];
   profiles?: StudentProfile[];
+  loading?: boolean;
+  onNotice?: (msg: string) => void;
   onRegistrationsChange: (records: RegistrationRecord[]) => void;
 }
 
@@ -34,10 +36,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   registrations,
   attempts,
   profiles = [],
+  loading = false,
+  onNotice,
   onRegistrationsChange,
 }) => {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'verified' | 'qualified'>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
 
   const totalStudents = useMemo(
     () => registrations.reduce((sum, r) => sum + r.members.length, 0),
@@ -74,28 +80,43 @@ export const AdminView: React.FC<AdminViewProps> = ({
   }, [registrations, query, statusFilter]);
 
   const setStatus = async (id: string, status: RegistrationRecord['status']) => {
+    setBusyId(id);
     try {
       await updateRegistrationStatusCloud(id, status);
       onRegistrationsChange(registrations.map((r) => (r.id === id ? { ...r, status } : r)));
     } catch (err) {
-      window.alert(
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotice?.(
         lang === 'vi'
-          ? `Không cập nhật được trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
-          : `Failed to update status on server.`
+          ? `Không cập nhật được trạng thái trên Firestore: ${msg}`
+          : `Failed to update status on Firestore: ${msg}`
       );
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const removeRecord = async (id: string) => {
+  const removeRecord = async (rec: RegistrationRecord) => {
+    const label = rec.members[0]?.fullName || rec.id;
+    const ok = window.confirm(
+      lang === 'vi'
+        ? `Xóa vĩnh viễn đơn đăng ký của "${label}" (${rec.id}) trên máy chủ Firestore?`
+        : `Permanently delete registration for "${label}" (${rec.id}) from Firestore?`
+    );
+    if (!ok) return;
+    setBusyId(rec.id);
     try {
-      await deleteRegistrationCloud(id);
-      onRegistrationsChange(registrations.filter((r) => r.id !== id));
+      await deleteRegistrationCloud(rec.id);
+      onRegistrationsChange(registrations.filter((r) => r.id !== rec.id));
     } catch (err) {
-      window.alert(
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotice?.(
         lang === 'vi'
-          ? `Không xóa được trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
-          : `Failed to delete record on server.`
+          ? `Không xóa được đơn trên Firestore: ${msg}`
+          : `Failed to delete record on Firestore: ${msg}`
       );
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -109,15 +130,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
     ) {
       return;
     }
+    setClearing(true);
     try {
       await Promise.all(registrations.map((rec) => deleteRegistrationCloud(rec.id)));
       onRegistrationsChange([]);
     } catch (err) {
-      window.alert(
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotice?.(
         lang === 'vi'
-          ? `Không xóa được toàn bộ trên máy chủ Firestore: ${err instanceof Error ? err.message : String(err)}`
-          : `Failed to clear all on server.`
+          ? `Không xóa được toàn bộ trên Firestore: ${msg}`
+          : `Failed to clear all on Firestore: ${msg}`
       );
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -153,11 +178,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
             <button
               onClick={clearAllRecords}
-              disabled={registrations.length === 0}
+              disabled={registrations.length === 0 || clearing}
               className="felt-btn inline-flex items-center gap-2 px-4 py-3.5 bg-cream-light text-terracotta-dark font-extrabold text-sm"
             >
               <Trash2 className="w-4 h-4" />
-              {lang === 'vi' ? 'Xóa danh sách' : 'Clear All'}
+              {clearing
+                ? lang === 'vi'
+                  ? 'Đang xóa…'
+                  : 'Clearing…'
+                : lang === 'vi'
+                  ? 'Xóa danh sách'
+                  : 'Clear All'}
             </button>
             <button
               onClick={() => exportBM01Csv(registrations)}
@@ -181,10 +212,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <Users className="w-4 h-4 text-stage" />
             </div>
             <div className="font-display font-bold text-3xl text-espresso tabular-nums">
-              {totalStudents} <span className="text-base text-espresso-light font-medium">/ 500</span>
+              {totalStudents} <span className="text-base text-espresso-muted font-medium">/ {COMPETITION_FACTS.maxPerSchool}</span>
             </div>
             <div className="h-2 rounded-full bg-cream-warm overflow-hidden">
-              <div className="h-full bg-stage rounded-full" style={{ width: `${Math.max(4, seatPercent)}%` }} />
+              <div
+                className="h-full bg-stage rounded-full"
+                style={{ width: `${seatPercent === 0 ? 0 : Math.max(4, seatPercent)}%` }}
+              />
             </div>
           </div>
 
@@ -238,7 +272,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={lang === 'vi' ? 'Tìm theo mã, tên nhóm, học sinh, lớp...' : 'Search ID, team, student, class...'}
+                aria-label={lang === 'vi' ? 'Tìm kiếm thí sinh' : 'Search registrations'}
+                placeholder={lang === 'vi' ? 'Tìm theo mã, tên, lớp, SĐT Zalo...' : 'Search ID, name, class, phone...'}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-cream/60 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage"
               />
             </div>
@@ -349,6 +384,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-4 px-3">
                         <select
                           value={rec.status}
+                          disabled={busyId === rec.id}
+                          aria-label={lang === 'vi' ? `Trạng thái đơn ${rec.id}` : `Status for ${rec.id}`}
                           onChange={(e) => setStatus(rec.id, e.target.value as RegistrationRecord['status'])}
                           className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
                             rec.status === 'qualified'
@@ -365,8 +402,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       </td>
                       <td className="py-4 pl-3 text-right">
                         <button
-                          onClick={() => removeRecord(rec.id)}
-                          className="p-2 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors"
+                          onClick={() => removeRecord(rec)}
+                          disabled={busyId === rec.id}
+                          aria-label={lang === 'vi' ? `Xóa đơn ${rec.id}` : `Delete record ${rec.id}`}
+                          className="p-2 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors disabled:opacity-50"
                           title={lang === 'vi' ? 'Xóa hồ sơ' : 'Delete record'}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -435,7 +474,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* Recent Mock Exam Attempts */}
         <div className="bg-cream-light rounded-[26px] p-5 sm:p-6 shadow-felt stitched-card space-y-4">
           <h2 className="font-display font-bold text-xl text-espresso">
-            {lang === 'vi' ? 'Lịch sử thi thử gần đây (trên thiết bị này)' : 'Recent Mock Exam History (this device)'}
+            {loading
+              ? lang === 'vi'
+                ? 'Đang tải lịch sử thi thử…'
+                : 'Loading mock exam history…'
+              : lang === 'vi'
+                ? 'Lịch sử thi thử trên máy chủ (Cloud Firestore)'
+                : 'Mock Exam History (Cloud Firestore)'}
           </h2>
           {attempts.length === 0 ? (
             <p className="text-sm text-espresso-muted">

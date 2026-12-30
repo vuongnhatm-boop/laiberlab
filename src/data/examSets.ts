@@ -102,7 +102,8 @@ export const EXAM_SETS: ExamSetDefinition[] = [
     pickQuestions: (bank, seed, shuffle) => {
       const pool = byTrack(bank, 'genai');
       const creativeFirst = [
-        ...pool.filter((q) => q.id.startsWith('cr-') || q.id.startsWith('gb-')),
+        ...pool.filter((q) => q.id.startsWith('cr-')),
+        ...pool.filter((q) => q.id.startsWith('gb-')),
       ];
       return selectWithOrder(creativeFirst, 20, `${seed}-cr3`, shuffle);
     },
@@ -159,8 +160,26 @@ export const EXAM_SETS: ExamSetDefinition[] = [
     questionCount: 40,
     durationMinutes: 50,
     accent: 'bg-denim text-cream-light',
-    pickQuestions: (bank, seed, shuffle) =>
-      selectWithOrder(byTrack(bank, 'ai-its'), 40, `${seed}-its40`, shuffle),
+    pickQuestions: (bank, seed, shuffle) => {
+      const pool = byTrack(bank, 'ai-its');
+      const pickDom = (d: string, n: number) =>
+        selectWithOrder(
+          pool.filter((q) => q.domainId === d),
+          n,
+          `${seed}-${d}`,
+          shuffle
+        );
+      // Balanced 40q across all 6 ITS-307 domains (7+7+6+7+7+6 = 40)
+      const combined = [
+        ...pickDom('its-1', 7),
+        ...pickDom('its-2', 7),
+        ...pickDom('its-3', 6),
+        ...pickDom('its-4', 7),
+        ...pickDom('its-5', 7),
+        ...pickDom('its-6', 6),
+      ];
+      return shuffle ? deterministicShuffle(combined, `${seed}-its40`) : combined;
+    },
   },
   {
     id: 'its-metrics-drill',
@@ -186,5 +205,35 @@ export const EXAM_SETS: ExamSetDefinition[] = [
         `${seed}-ml16`,
         shuffle
       ),
+  },
+  {
+    id: 'quick-mix-10',
+    track: 'genai',
+    badge: { vi: 'Ôn nhanh 10 phút', en: '10-Min Quick Mix' },
+    title: { vi: 'Đề khởi động nhanh 10 câu', en: 'Quick Warm-Up Mix (10q)' },
+    subtitle: {
+      vi: 'Trộn đều 4 miền GenAI (chọn 1, chọn nhiều, đúng/sai, ghép nối) để kiểm tra nhanh.',
+      en: 'Balanced 10-question warm-up across all 4 GenAI domains and question types.',
+    },
+    questionCount: 10,
+    durationMinutes: 12,
+    accent: 'bg-sage-dark text-cream-light',
+    pickQuestions: (bank, seed, shuffle) => {
+      const pool = byTrack(bank, 'genai');
+      const pickDom = (d: string, n: number) =>
+        selectWithOrder(
+          pool.filter((q) => q.domainId === d),
+          n,
+          `${seed}-qm-${d}`,
+          shuffle
+        );
+      const combined = [
+        ...pickDom('gen-1', 2),
+        ...pickDom('gen-2', 3),
+        ...pickDom('gen-3', 3),
+        ...pickDom('gen-4', 2),
+      ];
+      return shuffle ? deterministicShuffle(combined, `${seed}-qm-mix`) : combined;
+    },
   },
 ];

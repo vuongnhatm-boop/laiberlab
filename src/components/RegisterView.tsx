@@ -23,6 +23,8 @@ interface RegisterViewProps {
   user?: FirebaseUser | null;
   profile?: StudentProfile | null;
   registrations: RegistrationRecord[];
+  isAdmin?: boolean;
+  loading?: boolean;
   authLoading?: boolean;
   authError?: string | null;
   onGoogleLogin?: () => void;
@@ -36,6 +38,8 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   user = null,
   profile = null,
   registrations,
+  isAdmin = false,
+  loading = false,
   authLoading = false,
   authError = null,
   onGoogleLogin,
@@ -45,7 +49,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 }) => {
   const [preferredLang, setPreferredLang] = useState<Lang>(lang);
   const [zaloPhone, setZaloPhone] = useState('');
-  const [consent, setConsent] = useState(true);
+  const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justRegistered, setJustRegistered] = useState(false);
@@ -309,6 +313,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={handleWithdraw}
                   className="felt-btn inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-cream-light text-terracotta-dark font-extrabold text-sm"
                 >
@@ -408,6 +413,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     ? 'Số điện thoại này được giữ kín (chỉ quản trị viên thấy để liên hệ xếp lịch thi qua Zalo).'
                     : 'Kept private — only visible to the admin for Zalo scheduling updates.'}
                 </p>
+                {zaloPhone.trim().length > 0 && !isPhoneValid && (
+                  <p className="text-[11px] font-bold text-terracotta-dark">
+                    {lang === 'vi'
+                      ? 'SĐT Zalo chưa hợp lệ (phải bắt đầu bằng số 0 và gồm 9–11 chữ số).'
+                      : 'Invalid Zalo phone (must start with 0 and contain 9–11 digits).'}
+                  </p>
+                )}
               </div>
 
               <label className="flex items-start gap-2.5 rounded-xl bg-mustard-soft/75 border border-dashed border-mustard p-3.5 text-xs sm:text-sm text-espresso cursor-pointer">
@@ -457,21 +469,35 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display font-bold text-2xl text-espresso flex items-center gap-2.5">
               <Users className="w-6 h-6 text-terracotta" />
-              {lang === 'vi'
-                ? 'Danh sách học sinh đã đăng ký'
-                : 'Registered Students'}
+              {isAdmin
+                ? lang === 'vi'
+                  ? 'Danh sách học sinh đã đăng ký toàn trường'
+                  : 'All School Registrations'
+                : lang === 'vi'
+                  ? 'Trạng thái đơn đăng ký của bạn'
+                  : 'Your Registration Status'}
             </h2>
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-stage text-cream-light text-xs font-extrabold">
               <Sparkles className="w-3.5 h-3.5 text-mustard" />
-              {registeredStudents.length} / {COMPETITION_FACTS.maxPerSchool}
+              {isAdmin
+                ? `${registeredStudents.length} / ${COMPETITION_FACTS.maxPerSchool}`
+                : `${registeredStudents.length} ${lang === 'vi' ? 'đơn' : 'entry'}`}
             </span>
           </div>
 
-          {registeredStudents.length === 0 ? (
+          {loading ? (
+            <div className="text-center py-8 text-sm font-semibold text-espresso-muted rounded-2xl bg-cream/60 border-2 border-dashed border-cream-edge">
+              {lang === 'vi' ? 'Đang tải dữ liệu từ máy chủ…' : 'Loading registration status…'}
+            </div>
+          ) : registeredStudents.length === 0 ? (
             <div className="text-center py-10 text-sm text-espresso-muted rounded-2xl bg-cream/60 border-2 border-dashed border-cream-edge">
-              {lang === 'vi'
-                ? 'Chưa có học sinh nào đăng ký. Hãy là người đầu tiên bấm nút Đăng ký!'
-                : 'No students registered yet. Be the first to click Register!'}
+              {!user
+                ? lang === 'vi'
+                  ? 'Đăng nhập Google ở trên để kiểm tra hoặc nộp đơn đăng ký của bạn.'
+                  : 'Sign in with Google above to view or submit your registration.'
+                : lang === 'vi'
+                  ? 'Bạn chưa nộp đơn đăng ký. Điền SĐT Zalo rồi bấm nút Đăng ký ngay!'
+                  : 'You have not registered yet. Enter your Zalo phone and click Register Now!'}
             </div>
           ) : (
             <div className="overflow-x-auto">
