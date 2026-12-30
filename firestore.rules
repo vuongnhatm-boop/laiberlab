@@ -1,57 +1,386 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model (Shared Firebase project: ielts-e38b4)
+// ===============================================================
+//
+// 1. Existing app collection (PRESERVED AS-IS):
+//    Collection: users/{userId}/{document=**}
+//    Access: Authenticated owner (request.auth.uid == userId) read/write.
+//
+// 2. Collection: laiberlab_profiles
+//    Document ID: {uid} (Firebase Auth UID)
+//    Fields:
+//      - uid: string (required, immutable, matches doc ID & auth UID, 1..128)
+//      - email: string (required, valid email, <= 254, matches auth token email on owner create)
+//      - displayName: string (required, 1..120)
+//      - cohort: string (required, enum: 'K32' | 'K33' | 'K34')
+//      - className: string (required, 1..50)
+//      - locked: bool (required, must be true on owner create)
+//      - photoURL: string (optional, valid http/https URL, <= 2048)
+//      - updatedAt: string (required, ISO 8601 date string, 19..64)
+//      - lastLoginAt: string (optional, ISO 8601 date string, 19..64; sole owner-updatable field)
+//
+// 3. Collection: laiberlab_registrations
+//    Document ID: {regId} (e.g., AOB-XXXXX)
+//    Fields:
+//      - id: string (required, immutable, matches doc ID on create, 1..64)
+//      - createdAt: string (required, immutable, ISO 8601 date string, 19..64)
+//      - type: string (required, enum: 'team' | 'individual')
+//      - teamName: string (optional, <= 120)
+//      - schoolName: string (required, 1..200)
+//      - province: string (required, 1..100)
+//      - advisorName: string (optional, <= 120)
+//      - advisorPhone: string (optional, <= 30)
+//      - parentConsent: bool (required, must be true on create)
+//      - dataConsent: bool (required, must be true on create)
+//      - status: string (required, enum: 'pending' | 'verified' | 'qualified'; must be 'pending' on create)
+//      - latestScore: number (optional, 0..1000)
+//      - members: list of map (required, size 1..5; each member validated)
+//          - fullName: string (required, 1..120)
+//          - dob: string (required, <= 32)
+//          - className: string (required, 1..50)
+//          - cohort: string (optional, enum: 'K32' | 'K33' | 'K34')
+//          - idNumber: string (required, <= 40)
+//          - email: string (required, empty or valid email, <= 254)
+//          - phone: string (required, 8..20)
+//          - preferredLang: string (required, enum: 'vi' | 'en')
+//          - role: string (required, enum: 'leader' | 'member')
+//      - notes: string (optional, <= 1000)
+//      - ownerUid: string (required, immutable, matches auth UID on create, 1..128)
+//      - ownerEmail: string (optional, valid email, <= 254, matches auth token email on create)
+//
+// 4. Collection: laiberlab_attempts
+//    Document ID: {attemptId} (e.g., ATT-XXXXX)
+//    Fields:
+//      - id: string (required, immutable, matches doc ID on create, 1..64)
+//      - studentName: string (required, 1..120)
+//      - className: string (required, 1..50)
+//      - cohort: string (optional, enum: 'K32' | 'K33' | 'K34')
+//      - schoolName: string (required, 1..200)
+//      - track: string (required, enum: 'genai' | 'ai-its')
+//      - lang: string (required, enum: 'vi' | 'en')
+//      - mode: string (required, enum: 'practice' | 'exam')
+//      - scoreOutOf1000: number (required, 0..1000)
+//      - correctCount: number (required, 0..500)
+//      - totalQuestions: int (required, 0..500)
+//      - durationSeconds: int (required, 0..86400)
+//      - passed: bool (required; consistent with score/disqualified on create)
+//      - completedAt: string (required, immutable, ISO 8601 date string, 19..64)
+//      - domainScores: list of map (required, size 0..20)
+//      - answers: map (required, size <= 200)
+//      - questionIds: list of string (required, size 0..200)
+//      - violations: int (optional, 0..100)
+//      - disqualified: bool (optional)
+//      - disqualifiedReason: string (optional, <= 500)
+//      - ownerUid: string (required, immutable, matches auth UID on create, 1..128)
+//      - ownerEmail: string (optional, valid email, <= 254, matches auth token email on create)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Thay email quản trị viên / giáo viên phụ trách tại đây
-    function isAdmin() {
-      return isSignedIn() && request.auth.token.email in [
-        'vuongnhatm@gmail.com'
-      ];
+    function isAuthenticated() {
+      return isSignedIn();
     }
 
-    // Collection tách riêng cho LaiberLab (AI or Behind 2026-2027)
-    // Khi dùng chung project ielts-e38b4, hãy GỘP 2 block dưới vào Rules hiện có
-    // thay vì ghi đè toàn bộ rules của app ielts.
-    // Hồ sơ học sinh sau khi đăng nhập Google (KHÓA cứng Tên/Khóa/Lớp, chỉ cho phép cập nhật lastLoginAt)
+    function isAdmin() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email == 'vuongnhatm@gmail.com';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalEmail(data, field) {
+      return !(field in data) || isValidEmail(data[field]);
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() > 0
+        && url.size() <= 2048
+        && (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validates ISO 8601 format ONLY (not calendar validity); prefer Timestamp in future refactors.
+    function isValidDateString(dateStr) {
+      return dateStr is string
+        && dateStr.size() >= 19
+        && dateStr.size() <= 64
+        && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$');
+    }
+
+    function isValidList(listVal, minSize, maxSize) {
+      return listVal is list && listVal.size() >= minSize && listVal.size() <= maxSize;
+    }
+
+    function isValidCohort(val) {
+      return val in ['K32', 'K33', 'K34'];
+    }
+
+    function matchesAuthEmailIfPresent(emailVal) {
+      return !('email' in request.auth.token)
+        || (request.auth.token.email is string && emailVal.lower() == request.auth.token.email.lower());
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidLaiberProfile(data) {
+      let required = ['uid', 'email', 'displayName', 'cohort', 'className', 'locked', 'updatedAt'];
+      let allowed = ['uid', 'email', 'displayName', 'cohort', 'className', 'locked', 'photoURL', 'updatedAt', 'lastLoginAt'];
+      return hasRequiredFields(data, required)
+        && hasOnlyAllowedFields(data, allowed)
+        && isValidString(data.uid, 1, 128)
+        && isValidEmail(data.email)
+        && isValidString(data.displayName, 1, 120)
+        && isValidCohort(data.cohort)
+        && isValidString(data.className, 1, 50)
+        && data.locked is bool
+        && (!('photoURL' in data) || isValidUrl(data.photoURL))
+        && isValidDateString(data.updatedAt)
+        && (!('lastLoginAt' in data) || isValidDateString(data.lastLoginAt));
+    }
+
+    function isValidRegistrationMember(m) {
+      let required = ['fullName', 'dob', 'className', 'idNumber', 'email', 'phone', 'preferredLang', 'role'];
+      let allowed = ['fullName', 'dob', 'className', 'cohort', 'idNumber', 'email', 'phone', 'preferredLang', 'role'];
+      return m is map
+        && hasRequiredFields(m, required)
+        && hasOnlyAllowedFields(m, allowed)
+        && isValidString(m.fullName, 1, 120)
+        && isValidString(m.dob, 0, 32)
+        && isValidString(m.className, 1, 50)
+        && (!('cohort' in m) || isValidCohort(m.cohort))
+        && isValidString(m.idNumber, 0, 40)
+        && m.email is string && m.email.size() <= 254 && (m.email.size() == 0 || isValidEmail(m.email))
+        && isValidString(m.phone, 8, 20)
+        && m.preferredLang in ['vi', 'en']
+        && m.role in ['leader', 'member'];
+    }
+
+    function areValidRegistrationMembers(members) {
+      return isValidList(members, 1, 5)
+        && isValidRegistrationMember(members[0])
+        && (members.size() < 2 || isValidRegistrationMember(members[1]))
+        && (members.size() < 3 || isValidRegistrationMember(members[2]))
+        && (members.size() < 4 || isValidRegistrationMember(members[3]))
+        && (members.size() < 5 || isValidRegistrationMember(members[4]));
+    }
+
+    function isValidLaiberRegistration(data) {
+      let required = [
+        'id', 'createdAt', 'type', 'schoolName', 'province',
+        'parentConsent', 'dataConsent', 'status', 'members', 'ownerUid'
+      ];
+      let allowed = [
+        'id', 'createdAt', 'type', 'teamName', 'schoolName', 'province',
+        'advisorName', 'advisorPhone', 'parentConsent', 'dataConsent',
+        'status', 'latestScore', 'members', 'notes', 'ownerUid', 'ownerEmail'
+      ];
+      return hasRequiredFields(data, required)
+        && hasOnlyAllowedFields(data, allowed)
+        && isValidString(data.id, 1, 64)
+        && isValidDateString(data.createdAt)
+        && data.type in ['team', 'individual']
+        && isValidOptionalString(data, 'teamName', 0, 120)
+        && isValidString(data.schoolName, 1, 200)
+        && isValidString(data.province, 1, 100)
+        && isValidOptionalString(data, 'advisorName', 0, 120)
+        && isValidOptionalString(data, 'advisorPhone', 0, 30)
+        && data.parentConsent is bool
+        && data.dataConsent is bool
+        && data.status in ['pending', 'verified', 'qualified']
+        && (!('latestScore' in data) || (data.latestScore is number && data.latestScore >= 0 && data.latestScore <= 1000))
+        && areValidRegistrationMembers(data.members)
+        && isValidOptionalString(data, 'notes', 0, 1000)
+        && isValidString(data.ownerUid, 1, 128)
+        && isValidOptionalEmail(data, 'ownerEmail');
+    }
+
+    function isValidDomainScore(d) {
+      return d is map
+        && hasRequiredFields(d, ['domainId', 'correct', 'total', 'percent'])
+        && hasOnlyAllowedFields(d, ['domainId', 'correct', 'total', 'percent'])
+        && isValidString(d.domainId, 1, 64)
+        && d.correct is number && d.correct >= 0 && d.correct <= 500
+        && d.total is int && d.total >= 0 && d.total <= 500
+        && d.percent is number && d.percent >= 0 && d.percent <= 100;
+    }
+
+    function isValidLaiberAttempt(data) {
+      let required = [
+        'id', 'studentName', 'className', 'schoolName', 'track', 'lang', 'mode',
+        'scoreOutOf1000', 'correctCount', 'totalQuestions', 'durationSeconds',
+        'passed', 'completedAt', 'domainScores', 'answers', 'questionIds', 'ownerUid'
+      ];
+      let allowed = [
+        'id', 'studentName', 'className', 'cohort', 'schoolName', 'track', 'lang', 'mode',
+        'scoreOutOf1000', 'correctCount', 'totalQuestions', 'durationSeconds',
+        'passed', 'completedAt', 'domainScores', 'answers', 'questionIds',
+        'violations', 'disqualified', 'disqualifiedReason', 'ownerUid', 'ownerEmail'
+      ];
+      return hasRequiredFields(data, required)
+        && hasOnlyAllowedFields(data, allowed)
+        && isValidString(data.id, 1, 64)
+        && isValidString(data.studentName, 1, 120)
+        && isValidString(data.className, 1, 50)
+        && (!('cohort' in data) || isValidCohort(data.cohort))
+        && isValidString(data.schoolName, 1, 200)
+        && data.track in ['genai', 'ai-its']
+        && data.lang in ['vi', 'en']
+        && data.mode in ['practice', 'exam']
+        && data.scoreOutOf1000 is number && data.scoreOutOf1000 >= 0 && data.scoreOutOf1000 <= 1000
+        && data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 500
+        && data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 500
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.passed is bool
+        && isValidDateString(data.completedAt)
+        && isValidList(data.domainScores, 0, 20)
+        && (data.domainScores.size() == 0 || isValidDomainScore(data.domainScores[0]))
+        && data.answers is map && data.answers.size() <= 200
+        && isValidList(data.questionIds, 0, 200)
+        && (data.questionIds.size() == 0 || isValidString(data.questionIds[0], 1, 64))
+        && (!('violations' in data) || (data.violations is int && data.violations >= 0 && data.violations <= 100))
+        && (!('disqualified' in data) || data.disqualified is bool)
+        && isValidOptionalString(data, 'disqualifiedReason', 0, 500)
+        && (!('disqualified' in data) || data.disqualified == false || (data.scoreOutOf1000 == 0 && data.passed == false))
+        && isValidString(data.ownerUid, 1, 128)
+        && isValidOptionalEmail(data, 'ownerEmail');
+    }
+
+    // ===============================================================
+    // Existing App Rules (Preserved from live ielts-e38b4)
+    // ===============================================================
+
+    // Allow users to read/write their own data
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ===============================================================
+    // LaiberLab Isolated Collections
+    // ===============================================================
+
     match /laiberlab_profiles/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if isSignedIn()
-        && request.auth.uid == uid
-        && request.resource.data.cohort in ['K32', 'K33', 'K34']
-        && request.resource.data.locked == true;
-      allow update: if isAdmin()
-        || (isSignedIn()
-          && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLoginAt']));
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isOwner(uid)
+        && uidUnchanged()
+        && isValidLaiberProfile(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.locked == true
+        && matchesAuthEmailIfPresent(request.resource.data.email);
+
+      allow update: if isValidLaiberProfile(request.resource.data)
+        && uidNotModified()
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLoginAt'])
+            && request.resource.data.lastLoginAt is string
+            && isValidDateString(request.resource.data.lastLoginAt)
+          )
+        );
+
       allow delete: if isAdmin();
     }
 
     match /laiberlab_registrations/{regId} {
-      allow create: if isSignedIn()
+      allow read: if isAdmin() || isDocOwner();
+
+      allow create: if isAuthenticated()
+        && isValidLaiberRegistration(request.resource.data)
+        && request.resource.data.id == regId
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.parentConsent == true
-        && request.resource.data.dataConsent == true;
+        && request.resource.data.dataConsent == true
+        && request.resource.data.status == 'pending'
+        && (!('ownerEmail' in request.resource.data) || matchesAuthEmailIfPresent(request.resource.data.ownerEmail));
 
-      allow read: if isAdmin()
-        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow update: if isAdmin()
+        && isValidLaiberRegistration(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'createdAt', 'ownerUid']);
 
-      allow update: if isAdmin();
-      allow delete: if isAdmin()
-        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isAdmin() || isDocOwner();
     }
 
     match /laiberlab_attempts/{attemptId} {
-      allow create: if isSignedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isAdmin() || isDocOwner();
 
-      allow read: if isAdmin()
-        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isAuthenticated()
+        && isValidLaiberAttempt(request.resource.data)
+        && request.resource.data.id == attemptId
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.passed == (request.resource.data.get('disqualified', false) == false && request.resource.data.scoreOutOf1000 >= 700)
+        && (!('ownerEmail' in request.resource.data) || matchesAuthEmailIfPresent(request.resource.data.ownerEmail));
 
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        && isValidLaiberAttempt(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'completedAt', 'ownerUid']);
+
+      allow delete: if isAdmin();
+    }
+
+    // Deny all other access
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
