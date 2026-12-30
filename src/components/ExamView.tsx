@@ -43,6 +43,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { DOMAINS } from '../data/competition';
+import { EXAM_SETS, type ExamSetDefinition } from '../data/examSets';
 import { QUESTION_BANK } from '../data/questions';
 import {
   analyzeQuestionMistake,
@@ -158,9 +159,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
 }) => {
   const [phase, setPhase] = useState<'lobby' | 'running' | 'result'>('lobby');
   const [track, setTrack] = useState<TrackId>(initialTrack);
+  const [selectedSetId, setSelectedSetId] = useState<string>(
+    initialTrack === 'ai-its' ? 'its-finals-1' : 'genai-school-1'
+  );
   const [mode, setMode] = useState<'practice' | 'exam'>('exam');
-  const [examSize, setExamSize] = useState<20 | 40>(40);
   const [sessionLang, setSessionLang] = useState<Lang>(lang);
+  const activeSet: ExamSetDefinition =
+    EXAM_SETS.find((s) => s.id === selectedSetId) ?? EXAM_SETS[0];
   const [studentName, setStudentName] = useState(profile?.displayName ?? '');
   const [className, setClassName] = useState(profile?.className ?? profile?.cohort ?? '');
   const [schoolName, setSchoolName] = useState('');
@@ -176,6 +181,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   }, [profile]);
 
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
+  const [sessionSeed, setSessionSeed] = useState('init');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -187,6 +193,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   useEffect(() => {
     setTrack(initialTrack);
+    setSelectedSetId(initialTrack === 'ai-its' ? 'its-finals-1' : 'genai-school-1');
   }, [initialTrack]);
 
   useEffect(() => {
@@ -326,10 +333,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
   };
 
   const startExam = () => {
-    const pool = QUESTION_BANK.filter((q) => q.track === track);
-    const seed = `${track}-${Date.now()}`;
-    const shuffledPool = mode === 'exam' ? deterministicShuffle(pool, seed) : pool;
-    const ordered = shuffledPool.slice(0, Math.min(examSize, shuffledPool.length));
+    const seed = `${activeSet.id}-${Date.now()}`;
+    const ordered = activeSet.pickQuestions(QUESTION_BANK, seed, mode === 'exam');
 
     // Pre-seed shuffled order for 'order' questions so they never start already solved
     const initialAnswers: Record<string, UserAnswer> = {};
@@ -348,14 +353,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
     lastViolationRef.current = Date.now() + 1200; // grace period while entering fullscreen
     setViolations(0);
     setWarningReason(null);
-    setSessionLang(lang);
+    setSessionSeed(seed);
+    setSessionLang(activeSet.defaultLang && mode === 'exam' ? activeSet.defaultLang : lang);
     setQuestions(ordered);
     setAnswers(initialAnswers);
     setCurrentIdx(0);
     setSelectedMatchPrompt(null);
     setShowHint(false);
     setElapsedSeconds(0);
-    setSecondsLeft(examSize === 40 ? 50 * 60 : 25 * 60);
+    setSecondsLeft(activeSet.durationMinutes * 60);
     setReviewFilter('all');
     setAttempt(null);
     setPhase('running');
@@ -445,6 +451,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
   };
 
   const currentQuestion = questions[currentIdx];
+  const displayOptions = useMemo(() => {
+    if (!currentQuestion?.options) return [];
+    return deterministicShuffle(currentQuestion.options, `${sessionSeed}-${currentQuestion.id}`);
+  }, [currentQuestion, sessionSeed]);
   const activeLang = phase === 'running' && mode === 'exam' ? sessionLang : lang;
 
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] ?? {} : {};
@@ -525,9 +535,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'Generative AI Foundations',
                   desc:
                     lang === 'vi'
-                      ? 'Ngân hàng 40 câu bám blueprint (9 Mô hình · 13 Prompting · 11 Đạo đức/An toàn · 7 Ứng dụng). Đủ dạng chọn 1/2/3, Đúng–Sai, Ghép nối, Sắp xếp.'
-                      : '40 blueprint-aligned questions (9 Models · 13 Prompting · 11 Ethics/Safety · 7 Deployment) across S1/M2/M3/YN/MT/Order.',
-                  time: lang === 'vi' ? 'Đề chuẩn 40 câu / 50 phút (đạt ≥700 · vững ≥750)' : 'Full 40q / 50 mins (pass ≥700 · goal ≥750)',
+                      ? 'Ngân hàng 48 câu (4 miền + tình huống sáng tạo): 5 bộ đề — Vòng trường 40q, Vòng loại Song ngữ 30q, Tình huống 20q, Chuyên đề Prompting & An toàn.'
+                      : '48 questions across 4 domains + creative scenarios: 5 curated sets including 40q Blueprint, Bilingual Qualifier, Scenarios & Drills.',
+                  time: lang === 'vi' ? 'Từ 13–40 câu · 18–50 phút' : '13–40q · 18–50 mins',
                   accent: 'bg-stage text-cream-light',
                 },
                 {
@@ -536,9 +546,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'AI – IT Specialist (ITS-307)',
                   desc:
                     lang === 'vi'
-                      ? 'Ngân hàng 40 câu ITS-307 (6 miền): Bài toán ML, Data Leakage, Feature Engineering/PCA, Overfitting, Precision/Recall/F1/RMSE, Drift & Edge.'
-                      : '40 ITS-307 questions across 6 domains: Framing, Leakage, Features/PCA, Overfitting, Precision/Recall/F1/RMSE, Drift & Edge.',
-                  time: lang === 'vi' ? 'Đề chuẩn 40 câu / 50 phút (đạt ≥700 · vững ≥750)' : 'Full 40q / 50 mins (pass ≥700 · goal ≥750)',
+                      ? 'Ngân hàng 44 câu ITS-307 (6 miền): 2 bộ đề — Đề chuẩn 40 câu & Chuyên đề Leakage/F1/RMSE/Drift/Model Inversion.'
+                      : '44 ITS-307 questions across 6 domains: 40q Full Finals Exam & Leakage/F1/RMSE/Drift/Inversion Drill.',
+                  time: lang === 'vi' ? 'Từ 16–40 câu · 22–50 phút' : '16–40q · 22–50 mins',
                   accent: 'bg-denim text-cream-light',
                 },
               ]
@@ -547,7 +557,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
               return (
                 <button
                   key={t.id}
-                  onClick={() => setTrack(t.id)}
+                  onClick={() => {
+                    setTrack(t.id);
+                    setSelectedSetId(t.id === 'ai-its' ? 'its-finals-1' : 'genai-school-1');
+                  }}
                   className={`text-left relative rounded-[24px] p-6 transition-all border-2 ${
                     selected
                       ? `${t.accent} border-mustard shadow-felt-deep -translate-y-1 stitched-card-light`
@@ -623,38 +636,68 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </button>
             </div>
 
-            {/* Exam Length & Transparent Scoring */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-espresso/15">
-              <div className="flex flex-wrap items-center gap-2">
+            {/* Step 1B: Creative Exam Sets Grid (7 Blueprint Sets · 92 Questions) */}
+            <div className="space-y-3 pt-2 border-t border-dashed border-espresso/15">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
-                  {lang === 'vi' ? 'Quy mô đề:' : 'Exam size:'}
+                  {lang === 'vi'
+                    ? `Chọn bộ đề thi thử (${EXAM_SETS.length} bộ · ${QUESTION_BANK.length} câu gốc)`
+                    : `Pick an Exam Set (${EXAM_SETS.length} sets · ${QUESTION_BANK.length} questions)`}
                 </span>
-                {([40, 20] as const).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => setExamSize(sz)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border-2 transition-all ${
-                      examSize === sz
-                        ? 'bg-stage text-cream-light border-stage shadow-felt-sm'
-                        : 'bg-cream/60 text-espresso border-cream-edge hover:bg-cream'
-                    }`}
-                  >
-                    {sz === 40
-                      ? lang === 'vi'
-                        ? '40 câu · 50 phút (chuẩn blueprint)'
-                        : '40q · 50 min (blueprint)'
-                      : lang === 'vi'
-                        ? '20 câu · 25 phút (luyện nhanh)'
-                        : '20q · 25 min (quick drill)'}
-                  </button>
-                ))}
+                <span className="text-[11px] font-semibold text-espresso-muted">
+                  {lang === 'vi'
+                    ? 'Chấm thành phần minh bạch: M2 đúng 1/2 (không sai) = 0,5 · M3 = (Đúng−Sai)/3 · Đạt ≥700/1000'
+                    : 'Partial credit: M2 (1 right, 0 wrong)=0.5 · M3=(right−wrong)/3 · Pass ≥700/1000'}
+                </span>
               </div>
-              <span className="text-[11px] font-semibold text-espresso-muted">
-                {lang === 'vi'
-                  ? 'Chấm thành phần minh bạch: M2 đúng 1/2 (không sai) = 0,5 · M3 = (Đúng−Sai)/3 · Đạt ≥700/1000'
-                  : 'Partial credit: M2 (1 right, 0 wrong)=0.5 · M3=(right−wrong)/3 · Pass ≥700/1000'}
-              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {EXAM_SETS.map((es) => {
+                  const selected = activeSet.id === es.id;
+                  return (
+                    <button
+                      key={es.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSetId(es.id);
+                        setTrack(es.track);
+                      }}
+                      className={`text-left rounded-2xl p-4 border-2 transition-all flex flex-col justify-between gap-2 ${
+                        selected
+                          ? `${es.accent} border-mustard shadow-felt -translate-y-0.5`
+                          : 'bg-cream/70 text-espresso border-cream-edge hover:bg-cream'
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              selected
+                                ? 'bg-espresso/20 text-inherit border border-current/20'
+                                : 'bg-cream-warm text-espresso-muted'
+                            }`}
+                          >
+                            {es.badge[lang]}
+                          </span>
+                          <span className="text-[10px] font-mono font-extrabold opacity-85">
+                            {es.questionCount} câu · {es.durationMinutes}p
+                          </span>
+                        </div>
+                        <div className="font-display font-bold text-sm sm:text-[15px] leading-snug">
+                          {es.title[lang]}
+                        </div>
+                        <p className={`text-[11px] leading-relaxed ${selected ? 'opacity-90' : 'text-espresso-muted'}`}>
+                          {es.subtitle[lang]}
+                        </p>
+                      </div>
+                      {es.defaultLang === 'en' && (
+                        <span className="self-start text-[10px] font-bold px-2 py-0.5 rounded bg-mustard text-espresso">
+                          {lang === 'vi' ? 'Mở đề bằng English (khi Thi)' : 'Launches in English (Exam)'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-dashed border-espresso/15">
@@ -1609,8 +1652,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
             {/* === 1. SINGLE CHOICE === */}
             {currentQuestion.type === 'single' && (
               <div className="space-y-3">
-                {currentQuestion.options?.map((opt) => {
+                {displayOptions.map((opt, optIdx) => {
                   const chosen = currentAnswer.selectedIds?.[0] === opt.id;
+                  const displayLetter = String.fromCharCode(65 + optIdx);
                   return (
                     <button
                       key={opt.id}
@@ -1627,7 +1671,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                           chosen ? 'bg-terracotta text-cream-light' : 'bg-cream-warm text-espresso-muted'
                         }`}
                       >
-                        {opt.id}
+                        {displayLetter}
                       </span>
                       <span className="text-sm sm:text-[15px] text-espresso font-medium leading-relaxed pt-0.5">
                         {opt.text[activeLang]}
@@ -1646,7 +1690,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     ? `Chọn đúng ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} đáp án.`
                     : `Select EXACTLY ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} options.`}
                 </p>
-                {currentQuestion.options?.map((opt) => {
+                {displayOptions.map((opt) => {
                   const selected = currentAnswer.selectedIds ?? [];
                   const chosen = selected.includes(opt.id);
                   return (
@@ -1861,8 +1905,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
             {/* === 6. VISUAL / DIAGRAM SELECTION === */}
             {currentQuestion.type === 'visual' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {currentQuestion.options?.map((opt) => {
+                {displayOptions.map((opt, optIdx) => {
                   const chosen = currentAnswer.selectedIds?.[0] === opt.id;
+                  const displayLetter = String.fromCharCode(65 + optIdx);
                   return (
                     <button
                       key={opt.id}
@@ -1881,7 +1926,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             chosen ? 'bg-terracotta text-cream-light' : 'bg-cream-warm text-espresso-muted'
                           }`}
                         >
-                          {opt.id}
+                          {displayLetter}
                         </span>
                         <span className="text-xs sm:text-sm font-semibold text-espresso leading-snug">
                           {opt.text[activeLang]}

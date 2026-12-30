@@ -1,6 +1,7 @@
 import type { ExamQuestion } from '../types';
 import { BLUEPRINT_GENAI_QUESTIONS } from './questionsBlueprintGenAI';
 import { BLUEPRINT_ITS_QUESTIONS } from './questionsBlueprintITS';
+import { CREATIVE_QUESTIONS } from './questionsCreative';
 
 export const QUESTION_BANK: ExamQuestion[] = [
   // ===================== GENERATIVE AI FOUNDATIONS (16 questions) =====================
@@ -1307,4 +1308,5 @@ export const QUESTION_BANK: ExamQuestion[] = [
   },
   ...BLUEPRINT_GENAI_QUESTIONS,
   ...BLUEPRINT_ITS_QUESTIONS,
+  ...CREATIVE_QUESTIONS,
 ];
