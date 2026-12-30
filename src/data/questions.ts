@@ -1,4 +1,6 @@
 import type { ExamQuestion } from '../types';
+import { BLUEPRINT_GENAI_QUESTIONS } from './questionsBlueprintGenAI';
+import { BLUEPRINT_ITS_QUESTIONS } from './questionsBlueprintITS';
 
 export const QUESTION_BANK: ExamQuestion[] = [
   // ===================== GENERATIVE AI FOUNDATIONS (16 questions) =====================
@@ -1303,4 +1305,6 @@ export const QUESTION_BANK: ExamQuestion[] = [
       en: 'AI CI/CD gates deployment with automated checks for metric regressions, data/API schema integrity, latency, and fairness thresholds.',
     },
   },
+  ...BLUEPRINT_GENAI_QUESTIONS,
+  ...BLUEPRINT_ITS_QUESTIONS,
 ];

@@ -91,10 +91,19 @@ export function scoreQuestion(question: ExamQuestion, answer?: UserAnswer): numb
       return selected.length === 1 && selected[0] === correct[0] ? 1 : 0;
     }
     case 'multi': {
-      const selected = [...(answer.selectedIds ?? [])].sort();
-      const correct = [...(question.correctIds ?? [])].sort();
-      if (selected.length !== correct.length) return 0;
-      return selected.every((id, idx) => id === correct[idx]) ? 1 : 0;
+      const selected = Array.from(new Set(answer.selectedIds ?? []));
+      const correctSet = new Set(question.correctIds ?? []);
+      if (correctSet.size === 0 || selected.length === 0) return 0;
+      const rightPicked = selected.filter((id) => correctSet.has(id)).length;
+      const wrongPicked = selected.length - rightPicked;
+      // Blueprint Mục 9.3:
+      // M2 (2 correct): both right = 1; 1 right + 0 wrong = 0.5; any wrong = 0
+      if (correctSet.size === 2) {
+        if (wrongPicked > 0) return 0;
+        return rightPicked === 2 ? 1 : rightPicked === 1 ? 0.5 : 0;
+      }
+      // M3+ (3+ correct): each right = 1/N, minus wrong, floor 0
+      return Math.max(0, (rightPicked - wrongPicked) / correctSet.size);
     }
     case 'true_false': {
       const stmts = question.statements ?? [];
@@ -118,6 +127,177 @@ export function scoreQuestion(question: ExamQuestion, answer?: UserAnswer): numb
     default:
       return 0;
   }
+}
+
+export interface QuestionMistakeAnalysis {
+  status: 'correct' | 'partial' | 'wrong' | 'unanswered';
+  earned: number;
+  wrongSelectedIds: string[];
+  missedIds: string[];
+  wrongStatementIds: string[];
+  wrongPairIds: string[];
+  wrongOrderIndices: number[];
+}
+
+export function analyzeQuestionMistake(
+  question: ExamQuestion,
+  answer?: UserAnswer
+): QuestionMistakeAnalysis {
+  if (!isQuestionAnswered(question, answer)) {
+    return {
+      status: 'unanswered',
+      earned: 0,
+      wrongSelectedIds: [],
+      missedIds:
+        question.type === 'single' || question.type === 'visual' || question.type === 'multi'
+          ? [...(question.correctIds ?? [])]
+          : [],
+      wrongStatementIds: (question.statements ?? []).map((s) => s.id),
+      wrongPairIds: (question.matchPairs ?? []).map((p) => p.id),
+      wrongOrderIndices: (question.orderedSteps ?? []).map((_, idx) => idx),
+    };
+  }
+
+  const earned = scoreQuestion(question, answer);
+  const status: QuestionMistakeAnalysis['status'] =
+    earned >= 0.99 ? 'correct' : earned > 0 ? 'partial' : 'wrong';
+
+  if (question.type === 'single' || question.type === 'visual' || question.type === 'multi') {
+    const selected = answer?.selectedIds ?? [];
+    const correctSet = new Set(question.correctIds ?? []);
+    const selectedSet = new Set(selected);
+    return {
+      status,
+      earned,
+      wrongSelectedIds: selected.filter((id) => !correctSet.has(id)),
+      missedIds: (question.correctIds ?? []).filter((id) => !selectedSet.has(id)),
+      wrongStatementIds: [],
+      wrongPairIds: [],
+      wrongOrderIndices: [],
+    };
+  }
+
+  if (question.type === 'true_false') {
+    return {
+      status,
+      earned,
+      wrongSelectedIds: [],
+      missedIds: [],
+      wrongStatementIds: (question.statements ?? [])
+        .filter((s) => answer?.trueFalseMap?.[s.id] !== s.correct)
+        .map((s) => s.id),
+      wrongPairIds: [],
+      wrongOrderIndices: [],
+    };
+  }
+
+  if (question.type === 'match') {
+    return {
+      status,
+      earned,
+      wrongSelectedIds: [],
+      missedIds: [],
+      wrongStatementIds: [],
+      wrongPairIds: (question.matchPairs ?? [])
+        .filter((p) => answer?.matchMap?.[p.id] !== p.id)
+        .map((p) => p.id),
+      wrongOrderIndices: [],
+    };
+  }
+
+  if (question.type === 'order') {
+    const expected = (question.orderedSteps ?? []).map((s) => s.id);
+    const actual = answer?.orderedIds ?? [];
+    return {
+      status,
+      earned,
+      wrongSelectedIds: [],
+      missedIds: [],
+      wrongStatementIds: [],
+      wrongPairIds: [],
+      wrongOrderIndices: expected
+        .map((id, idx) => (actual[idx] !== id ? idx : -1))
+        .filter((idx) => idx >= 0),
+    };
+  }
+
+  return {
+    status,
+    earned,
+    wrongSelectedIds: [],
+    missedIds: [],
+    wrongStatementIds: [],
+    wrongPairIds: [],
+    wrongOrderIndices: [],
+  };
+}
+
+export function exportMistakeNotebookCsv(
+  studentName: string,
+  attemptId: string,
+  rows: {
+    index: number;
+    questionId: string;
+    domain: string;
+    type: string;
+    prompt: string;
+    status: string;
+    yourAnswer: string;
+    correctAnswer: string;
+    trap: string;
+    concept: string;
+    nextCue: string;
+    reviewSchedule: string;
+  }[]
+): void {
+  const headers = [
+    'STT',
+    'Mã lượt thi',
+    'Thí sinh',
+    'Mã câu',
+    'Miền',
+    'Dạng',
+    'Trạng thái',
+    'Câu hỏi',
+    'Bạn chọn',
+    'Đáp án đúng',
+    'Loại bẫy / Lỗi',
+    'Khái niệm cần nhớ',
+    'Dấu hiệu lần sau',
+    'Lịch ôn lại (+1/+3/+7 ngày)',
+  ];
+  const csvRows = [headers.map(csvEscape).join(',')];
+  rows.forEach((r) => {
+    csvRows.push(
+      [
+        r.index,
+        attemptId,
+        studentName,
+        r.questionId,
+        r.domain,
+        r.type,
+        r.status,
+        r.prompt,
+        r.yourAnswer,
+        r.correctAnswer,
+        r.trap,
+        r.concept,
+        r.nextCue,
+        r.reviewSchedule,
+      ]
+        .map(csvEscape)
+        .join(',')
+    );
+  });
+  const blob = new Blob(['\uFEFF' + csvRows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `SoLoi_AIorBehind_${attemptId}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export function csvEscape(value: string | number | boolean | undefined): string {

@@ -55,12 +55,16 @@ export interface MatchPair {
   target: LocalizedText;
 }
 
+export type SkillTag = 'SC' | 'PR' | 'RK' | 'ML';
+
 export interface ExamQuestion {
   id: string;
   track: TrackId;
   domainId: string;
   type: QuestionType;
   difficulty: 'easy' | 'medium' | 'hard';
+  skillTags?: SkillTag[];
+  selectCount?: number;
   prompt: LocalizedText;
   options?: QuestionOption[];
   correctIds?: string[];
@@ -68,6 +72,10 @@ export interface ExamQuestion {
   orderedSteps?: OrderStep[];
   matchPairs?: MatchPair[];
   explanation: LocalizedText;
+  optionRationales?: Record<string, LocalizedText>;
+  trapType?: LocalizedText;
+  concept?: LocalizedText;
+  nextCue?: LocalizedText;
 }
 
 export interface UserAnswer {

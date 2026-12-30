@@ -19,6 +19,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import confetti from 'canvas-confetti';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -27,9 +28,11 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Flag,
   GripVertical,
+  Lightbulb,
   Lock,
   Printer,
   RotateCcw,
@@ -42,7 +45,9 @@ import {
 import { DOMAINS } from '../data/competition';
 import { QUESTION_BANK } from '../data/questions';
 import {
+  analyzeQuestionMistake,
   deterministicShuffle,
+  exportMistakeNotebookCsv,
   isQuestionAnswered,
   scoreQuestion,
 } from '../lib/storage';
@@ -154,6 +159,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [phase, setPhase] = useState<'lobby' | 'running' | 'result'>('lobby');
   const [track, setTrack] = useState<TrackId>(initialTrack);
   const [mode, setMode] = useState<'practice' | 'exam'>('exam');
+  const [examSize, setExamSize] = useState<20 | 40>(40);
   const [sessionLang, setSessionLang] = useState<Lang>(lang);
   const [studentName, setStudentName] = useState(profile?.displayName ?? '');
   const [className, setClassName] = useState(profile?.className ?? profile?.cohort ?? '');
@@ -322,7 +328,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const startExam = () => {
     const pool = QUESTION_BANK.filter((q) => q.track === track);
     const seed = `${track}-${Date.now()}`;
-    const ordered = mode === 'exam' ? deterministicShuffle(pool, seed) : pool;
+    const shuffledPool = mode === 'exam' ? deterministicShuffle(pool, seed) : pool;
+    const ordered = shuffledPool.slice(0, Math.min(examSize, shuffledPool.length));
 
     // Pre-seed shuffled order for 'order' questions so they never start already solved
     const initialAnswers: Record<string, UserAnswer> = {};
@@ -348,12 +355,26 @@ export const ExamView: React.FC<ExamViewProps> = ({
     setSelectedMatchPrompt(null);
     setShowHint(false);
     setElapsedSeconds(0);
-    setSecondsLeft(track === 'genai' ? 20 * 60 : 25 * 60);
+    setSecondsLeft(examSize === 40 ? 50 * 60 : 25 * 60);
+    setReviewFilter('all');
     setAttempt(null);
     setPhase('running');
     if (mode === 'exam') {
       enterFullscreenSafe();
     }
+  };
+
+  const openSavedAttempt = (saved: ExamAttempt) => {
+    const reconstructed = (saved.questionIds ?? [])
+      .map((id) => QUESTION_BANK.find((q) => q.id === id))
+      .filter((q): q is ExamQuestion => Boolean(q));
+    if (reconstructed.length === 0) return;
+    setQuestions(reconstructed);
+    setAnswers(saved.answers ?? {});
+    setAttempt(saved);
+    setReviewFilter('wrong');
+    setPhase('result');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const finishExam = (opts?: { disqualified?: boolean; violationsCount?: number; reason?: string }) => {
@@ -504,9 +525,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'Generative AI Foundations',
                   desc:
                     lang === 'vi'
-                      ? '19 câu hỏi chuẩn Certiport mới nhất (4 miền): Mô hình Gen AI, Knowledge Cutoff, Prompt Refinement, Đa phương thức, Đạo đức & Pháp lý.'
-                      : '19 updated Certiport questions across 4 domains: Gen AI Models, Cutoff, Prompt Refinement, Multimodal, Ethics & Law.',
-                  time: lang === 'vi' ? '20 phút (chế độ Thi)' : '20 mins (Exam mode)',
+                      ? 'Ngân hàng 40 câu bám blueprint (9 Mô hình · 13 Prompting · 11 Đạo đức/An toàn · 7 Ứng dụng). Đủ dạng chọn 1/2/3, Đúng–Sai, Ghép nối, Sắp xếp.'
+                      : '40 blueprint-aligned questions (9 Models · 13 Prompting · 11 Ethics/Safety · 7 Deployment) across S1/M2/M3/YN/MT/Order.',
+                  time: lang === 'vi' ? 'Đề chuẩn 40 câu / 50 phút (đạt ≥700 · vững ≥750)' : 'Full 40q / 50 mins (pass ≥700 · goal ≥750)',
                   accent: 'bg-stage text-cream-light',
                 },
                 {
@@ -515,9 +536,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'AI – IT Specialist (ITS-307)',
                   desc:
                     lang === 'vi'
-                      ? '17 câu hỏi ITS-307 (6 miền): Khả thi bài toán, Dữ liệu, Đặc trưng, Mô hình, Confusion Matrix, CI/CD & Giám sát vận hành.'
-                      : '17 ITS-307 questions across 6 domains: Feasibility, Data, Features, Models, Confusion Matrix, CI/CD & Monitoring.',
-                  time: lang === 'vi' ? '25 phút (chế độ Thi)' : '25 mins (Exam mode)',
+                      ? 'Ngân hàng 40 câu ITS-307 (6 miền): Bài toán ML, Data Leakage, Feature Engineering/PCA, Overfitting, Precision/Recall/F1/RMSE, Drift & Edge.'
+                      : '40 ITS-307 questions across 6 domains: Framing, Leakage, Features/PCA, Overfitting, Precision/Recall/F1/RMSE, Drift & Edge.',
+                  time: lang === 'vi' ? 'Đề chuẩn 40 câu / 50 phút (đạt ≥700 · vững ≥750)' : 'Full 40q / 50 mins (pass ≥700 · goal ≥750)',
                   accent: 'bg-denim text-cream-light',
                 },
               ]
@@ -600,6 +621,40 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     : 'Shuffled questions, countdown timer, and VI/EN lock matching official rules!'}
                 </p>
               </button>
+            </div>
+
+            {/* Exam Length & Transparent Scoring */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-espresso/15">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
+                  {lang === 'vi' ? 'Quy mô đề:' : 'Exam size:'}
+                </span>
+                {([40, 20] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setExamSize(sz)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border-2 transition-all ${
+                      examSize === sz
+                        ? 'bg-stage text-cream-light border-stage shadow-felt-sm'
+                        : 'bg-cream/60 text-espresso border-cream-edge hover:bg-cream'
+                    }`}
+                  >
+                    {sz === 40
+                      ? lang === 'vi'
+                        ? '40 câu · 50 phút (chuẩn blueprint)'
+                        : '40q · 50 min (blueprint)'
+                      : lang === 'vi'
+                        ? '20 câu · 25 phút (luyện nhanh)'
+                        : '20q · 25 min (quick drill)'}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] font-semibold text-espresso-muted">
+                {lang === 'vi'
+                  ? 'Chấm thành phần minh bạch: M2 đúng 1/2 (không sai) = 0,5 · M3 = (Đúng−Sai)/3 · Đạt ≥700/1000'
+                  : 'Partial credit: M2 (1 right, 0 wrong)=0.5 · M3=(right−wrong)/3 · Pass ≥700/1000'}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-dashed border-espresso/15">
@@ -730,19 +785,22 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       <th className="py-2 px-3">Khóa / Lớp</th>
                       <th className="py-2 px-3">Đề thi</th>
                       <th className="py-2 px-3">Điểm</th>
-                      <th className="py-2 pl-3 text-right">Trạng thái</th>
+                      <th className="py-2 px-3 text-right">Trạng thái</th>
+                      <th className="py-2 pl-3 text-right">{lang === 'vi' ? 'Phân tích' : 'Review'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-dashed divide-espresso/10">
-                    {attempts.slice(0, 10).map((a) => (
-                      <tr key={a.id}>
+                    {attempts.slice(0, 15).map((a) => (
+                      <tr key={a.id} className="hover:bg-cream/60">
                         <td className="py-2.5 pr-3 font-bold text-espresso">{a.studentName}</td>
                         <td className="py-2.5 px-3 text-espresso-muted">
                           {a.cohort ? `${a.cohort} · ` : ''}{a.className}
                         </td>
-                        <td className="py-2.5 px-3 uppercase font-bold text-stage text-xs">{a.track}</td>
+                        <td className="py-2.5 px-3 uppercase font-bold text-stage text-xs">
+                          {a.track} · {a.totalQuestions} câu
+                        </td>
                         <td className="py-2.5 px-3 font-mono font-extrabold text-espresso">{a.scoreOutOf1000}/1000</td>
-                        <td className="py-2.5 pl-3 text-right">
+                        <td className="py-2.5 px-3 text-right">
                           {a.disqualified ? (
                             <span className="px-2 py-0.5 rounded-full bg-terracotta text-cream-light text-[10px] font-extrabold">
                               BỊ HỦY ({a.violations ?? 2}/2)
@@ -756,6 +814,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
                               Chưa đạt
                             </span>
                           )}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openSavedAttempt(a)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cream-warm hover:bg-mustard/60 text-stage text-[11px] font-extrabold whitespace-nowrap transition-colors"
+                          >
+                            {lang === 'vi' ? 'Xem lỗi sai' : 'Mistakes'}
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -771,10 +839,103 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   // ==================== RESULT VIEW ====================
   if (phase === 'result' && attempt) {
-    const reviewItems = questions.filter((q) => {
-      if (reviewFilter === 'wrong') return scoreQuestion(q, attempt.answers[q.id]) < 1;
-      return true;
+    const analyzed = questions.map((q, idx) => ({
+      q,
+      idx,
+      userAnswer: attempt.answers[q.id],
+      analysis: analyzeQuestionMistake(q, attempt.answers[q.id]),
+    }));
+    const mistakeItems = analyzed.filter((item) => item.analysis.status !== 'correct');
+    const wrongCount = analyzed.filter((item) => item.analysis.status === 'wrong').length;
+    const partialCount = analyzed.filter((item) => item.analysis.status === 'partial').length;
+    const unansweredCount = analyzed.filter((item) => item.analysis.status === 'unanswered').length;
+    const reviewItems = reviewFilter === 'wrong' ? mistakeItems : analyzed;
+
+    const baseDate = new Date(attempt.completedAt);
+    const fmtOffset = (days: number) => {
+      const d = new Date(baseDate.getTime() + days * 86400000);
+      return d.toLocaleDateString('vi-VN');
+    };
+    const reviewSchedule = `${fmtOffset(1)} · ${fmtOffset(3)} · ${fmtOffset(7)}`;
+
+    const trapCounts: Record<string, number> = {};
+    mistakeItems.forEach(({ q }) => {
+      if (q.trapType) {
+        const key = q.trapType[lang];
+        trapCounts[key] = (trapCounts[key] || 0) + 1;
+      }
     });
+    const topTraps = Object.entries(trapCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+    const summarizeAnswer = (q: ExamQuestion, ans?: UserAnswer, showCorrect = false): string => {
+      if (q.type === 'single' || q.type === 'visual' || q.type === 'multi') {
+        const ids = showCorrect ? q.correctIds ?? [] : ans?.selectedIds ?? [];
+        if (ids.length === 0) return lang === 'vi' ? '(Bỏ trống)' : '(Blank)';
+        return ids.map((id) => id.toUpperCase()).join(', ');
+      }
+      if (q.type === 'true_false') {
+        const stmts = q.statements ?? [];
+        return stmts
+          .map((s, i) => {
+            const v = showCorrect ? s.correct : ans?.trueFalseMap?.[s.id];
+            const txt = typeof v === 'boolean' ? (v ? 'Yes' : 'No') : '—';
+            return `${i + 1}:${txt}`;
+          })
+          .join(' | ');
+      }
+      if (q.type === 'match') {
+        const pairs = q.matchPairs ?? [];
+        return pairs
+          .map((p, i) => {
+            const chosenId = showCorrect ? p.id : ans?.matchMap?.[p.id];
+            const targetIdx = chosenId ? pairs.findIndex((x) => x.id === chosenId) : -1;
+            const letter = targetIdx >= 0 ? String.fromCharCode(97 + targetIdx) : '—';
+            return `${i + 1}-${letter}`;
+          })
+          .join(', ');
+      }
+      if (q.type === 'order') {
+        const steps = q.orderedSteps ?? [];
+        const ids = showCorrect ? steps.map((s) => s.id) : ans?.orderedIds ?? [];
+        if (ids.length === 0) return lang === 'vi' ? '(Bỏ trống)' : '(Blank)';
+        return ids
+          .map((id) => {
+            const pos = steps.findIndex((s) => s.id === id);
+            return pos >= 0 ? `#${pos + 1}` : '?';
+          })
+          .join(' → ');
+      }
+      return '';
+    };
+
+    const handleExportMistakes = () => {
+      exportMistakeNotebookCsv(
+        attempt.studentName,
+        attempt.id,
+        mistakeItems.map(({ q, idx, userAnswer, analysis }, i) => {
+          const dom = DOMAINS.find((d) => d.id === q.domainId);
+          return {
+            index: i + 1,
+            questionId: `${q.id} (Câu ${idx + 1})`,
+            domain: dom ? dom.shortTitle[lang] : q.domainId,
+            type: QUESTION_TYPE_LABEL[q.type][lang],
+            prompt: q.prompt[lang],
+            status:
+              analysis.status === 'unanswered'
+                ? 'Bỏ trống'
+                : analysis.status === 'partial'
+                  ? `Đúng một phần (${Math.round(analysis.earned * 100)}%)`
+                  : 'Sai',
+            yourAnswer: summarizeAnswer(q, userAnswer, false),
+            correctAnswer: summarizeAnswer(q, userAnswer, true),
+            trap: q.trapType?.[lang] || '',
+            concept: q.concept?.[lang] || '',
+            nextCue: q.nextCue?.[lang] || '',
+            reviewSchedule,
+          };
+        })
+      );
+    };
 
     return (
       <section className="felt-surface-cream min-h-[calc(100vh-72px)] py-10 lg:py-14">
@@ -937,14 +1098,97 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </div>
           </div>
 
-          {/* Review Explanations */}
+          {/* Sổ lỗi (Mistake Notebook Summary) */}
+          <div className="bg-cream-light rounded-[26px] p-6 sm:p-8 shadow-felt stitched-card space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-2xl text-espresso flex items-center gap-2">
+                  <AlertTriangle className="w-6 h-6 text-terracotta" />
+                  {lang === 'vi' ? 'Sổ lỗi & chẩn đoán điểm yếu' : 'Mistake Notebook & Weak-Spot Diagnosis'}
+                </h2>
+                <p className="text-xs text-espresso-muted mt-1">
+                  {lang === 'vi'
+                    ? `Lịch ôn lại gợi ý (+1 / +3 / +7 ngày): ${reviewSchedule}`
+                    : `Suggested spaced review (+1 / +3 / +7 days): ${reviewSchedule}`}
+                </p>
+              </div>
+              {mistakeItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportMistakes}
+                  className="felt-btn inline-flex items-center gap-2 px-4 py-2.5 bg-stage text-cream-light text-xs font-extrabold"
+                >
+                  <Download className="w-4 h-4" />
+                  {lang === 'vi' ? `Xuất Sổ lỗi CSV (${mistakeItems.length})` : `Export Mistake CSV (${mistakeItems.length})`}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-2xl bg-sage-soft border border-sage/30 p-3.5 text-center">
+                <div className="font-display font-bold text-2xl text-sage-dark tabular-nums">
+                  {analyzed.length - mistakeItems.length}
+                </div>
+                <div className="text-[11px] font-bold text-espresso-muted">
+                  {lang === 'vi' ? 'Đúng hoàn toàn' : 'Fully Correct'}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-mustard-soft border border-mustard/40 p-3.5 text-center">
+                <div className="font-display font-bold text-2xl text-mustard-dark tabular-nums">
+                  {partialCount}
+                </div>
+                <div className="text-[11px] font-bold text-espresso-muted">
+                  {lang === 'vi' ? 'Đúng một phần' : 'Partial Credit'}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-terracotta-soft border border-terracotta/40 p-3.5 text-center">
+                <div className="font-display font-bold text-2xl text-terracotta-dark tabular-nums">
+                  {wrongCount}
+                </div>
+                <div className="text-[11px] font-bold text-espresso-muted">
+                  {lang === 'vi' ? 'Làm sai' : 'Wrong'}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-cream-warm border border-cream-edge p-3.5 text-center">
+                <div className="font-display font-bold text-2xl text-espresso tabular-nums">
+                  {unansweredCount}
+                </div>
+                <div className="text-[11px] font-bold text-espresso-muted">
+                  {lang === 'vi' ? 'Bỏ trống' : 'Unanswered'}
+                </div>
+              </div>
+            </div>
+
+            {topTraps.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
+                  {lang === 'vi' ? 'Các loại bẫy bạn hay vướng nhất:' : 'Top Traps Hit:'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {topTraps.map(([trap, cnt]) => (
+                    <span
+                      key={trap}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-terracotta-soft border border-terracotta/40 text-terracotta-dark text-xs font-bold"
+                    >
+                      <span>{trap}</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-terracotta text-cream-light text-[10px]">
+                        ×{cnt}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Review Explanations with Exact Mistake Diff */}
           <div className="bg-cream-light rounded-[26px] p-6 sm:p-8 shadow-felt stitched-card space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display font-bold text-2xl text-espresso">
-                {lang === 'vi' ? 'Xem lại đáp án & giải thích' : 'Review Answers & Explanations'}
+                {lang === 'vi' ? 'Chỉ ra lỗi sai & đáp án chi tiết' : 'Detailed Mistake Breakdown'}
               </h2>
               <div className="flex bg-cream-warm p-1 rounded-full">
-                {(['all', 'wrong'] as const).map((f) => (
+                {(['wrong', 'all'] as const).map((f) => (
                   <button
                     key={f}
                     onClick={() => setReviewFilter(f)}
@@ -954,61 +1198,284 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   >
                     {f === 'all'
                       ? lang === 'vi'
-                        ? `Tất cả (${questions.length})`
-                        : `All (${questions.length})`
+                        ? `Tất cả (${analyzed.length})`
+                        : `All (${analyzed.length})`
                       : lang === 'vi'
-                      ? 'Câu cần cải thiện'
-                      : 'Needs Review'}
+                      ? `Câu sai / cần ôn (${mistakeItems.length})`
+                      : `Mistakes (${mistakeItems.length})`}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="space-y-4">
-              {reviewItems.map((q) => {
-                const earned = scoreQuestion(q, attempt.answers[q.id]);
-                const full = earned >= 0.99;
-                const partial = earned > 0 && earned < 0.99;
-                return (
-                  <div
-                    key={q.id}
-                    className={`rounded-2xl p-5 border-2 ${
-                      full
-                        ? 'bg-sage-soft/55 border-sage/40'
-                        : partial
-                        ? 'bg-mustard-soft/60 border-mustard/50'
-                        : 'bg-terracotta-soft/55 border-terracotta/40'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      {full ? (
-                        <CheckCircle2 className="w-5 h-5 text-sage shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className={`w-5 h-5 shrink-0 mt-0.5 ${partial ? 'text-mustard-dark' : 'text-terracotta'}`} />
-                      )}
-                      <div className="space-y-2 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                          <span
-                            className="px-2 py-0.5 rounded-full text-cream-light"
-                            style={{ backgroundColor: QUESTION_TYPE_LABEL[q.type].color }}
-                          >
-                            {QUESTION_TYPE_LABEL[q.type][lang]}
-                          </span>
-                          <span className="text-espresso-muted">
-                            {Math.round(earned * 100)}% {lang === 'vi' ? 'điểm câu này' : 'credit'}
-                          </span>
+            {reviewItems.length === 0 ? (
+              <div className="rounded-2xl bg-sage-soft border-2 border-dashed border-sage p-6 text-center text-sm font-bold text-sage-dark">
+                {lang === 'vi'
+                  ? 'Xuất sắc! Bạn không mắc lỗi sai nào trong bài thi này.'
+                  : 'Awesome! Zero mistakes in this attempt.'}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {reviewItems.map(({ q, idx, userAnswer, analysis }) => {
+                  const earned = analysis.earned;
+                  const full = analysis.status === 'correct';
+                  const partial = analysis.status === 'partial';
+                  const dom = DOMAINS.find((d) => d.id === q.domainId);
+                  return (
+                    <div
+                      key={q.id}
+                      className={`rounded-2xl p-5 border-2 ${
+                        full
+                          ? 'bg-sage-soft/50 border-sage/40'
+                          : partial
+                          ? 'bg-mustard-soft/55 border-mustard/55'
+                          : 'bg-terracotta-soft/50 border-terracotta/45'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {full ? (
+                          <CheckCircle2 className="w-5 h-5 text-sage shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className={`w-5 h-5 shrink-0 mt-0.5 ${partial ? 'text-mustard-dark' : 'text-terracotta'}`} />
+                        )}
+                        <div className="space-y-3 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-espresso text-cream-light">
+                              {lang === 'vi' ? `Câu ${idx + 1}` : `Q${idx + 1}`} · {q.id}
+                            </span>
+                            {dom && (
+                              <span className="px-2 py-0.5 rounded-full bg-cream-light text-espresso border border-cream-edge">
+                                {dom.shortTitle[lang]}
+                              </span>
+                            )}
+                            <span
+                              className="px-2 py-0.5 rounded-full text-cream-light"
+                              style={{ backgroundColor: QUESTION_TYPE_LABEL[q.type].color }}
+                            >
+                              {QUESTION_TYPE_LABEL[q.type][lang]}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-extrabold ${
+                                full
+                                  ? 'bg-sage text-cream-light'
+                                  : partial
+                                  ? 'bg-mustard text-espresso'
+                                  : 'bg-terracotta text-cream-light'
+                              }`}
+                            >
+                              {analysis.status === 'unanswered'
+                                ? lang === 'vi'
+                                  ? 'Bỏ trống (0%)'
+                                  : 'Unanswered (0%)'
+                                : `${Math.round(earned * 100)}%`}
+                            </span>
+                            {q.trapType && !full && (
+                              <span className="px-2 py-0.5 rounded-full bg-terracotta-soft text-terracotta-dark border border-terracotta/40">
+                                ⚠ {q.trapType[lang]}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="font-semibold text-sm sm:text-[15px] text-espresso">{q.prompt[lang]}</p>
+
+                          {/* Exact User vs Correct Summary Strip */}
+                          {!full && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                              <div className="rounded-xl bg-terracotta-soft/90 border border-terracotta/40 px-3 py-2 text-terracotta-dark font-bold">
+                                {lang === 'vi' ? 'Bạn chọn: ' : 'Your answer: '}
+                                <span className="font-mono">{summarizeAnswer(q, userAnswer, false)}</span>
+                              </div>
+                              <div className="rounded-xl bg-sage-soft/90 border border-sage/40 px-3 py-2 text-sage-dark font-bold">
+                                {lang === 'vi' ? 'Đáp án đúng: ' : 'Correct answer: '}
+                                <span className="font-mono">{summarizeAnswer(q, userAnswer, true)}</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Per-option diff for single/visual/multi */}
+                          {(q.type === 'single' || q.type === 'visual' || q.type === 'multi') && q.options && (
+                            <div className="space-y-1.5">
+                              {q.options.map((opt) => {
+                                const isCorrect = (q.correctIds ?? []).includes(opt.id);
+                                const isPicked = (userAnswer?.selectedIds ?? []).includes(opt.id);
+                                const isWrongPick = isPicked && !isCorrect;
+                                const isMissed = !isPicked && isCorrect;
+                                const rationale = q.optionRationales?.[opt.id]?.[lang];
+                                return (
+                                  <div
+                                    key={opt.id}
+                                    className={`rounded-xl px-3 py-2 text-xs border ${
+                                      isCorrect && isPicked
+                                        ? 'bg-sage-soft border-sage text-espresso'
+                                        : isWrongPick
+                                        ? 'bg-terracotta-soft border-terracotta text-terracotta-dark'
+                                        : isMissed
+                                        ? 'bg-mustard-soft border-mustard text-espresso'
+                                        : 'bg-cream-light/70 border-espresso/10 text-espresso-muted'
+                                    }`}
+                                  >
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-mono font-extrabold uppercase">{opt.id}.</span>
+                                      <span className="font-semibold flex-1">{opt.text[lang]}</span>
+                                      {isWrongPick && (
+                                        <span className="px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold">
+                                          {lang === 'vi' ? 'Chọn sai' : 'Wrong pick'}
+                                        </span>
+                                      )}
+                                      {isMissed && (
+                                        <span className="px-1.5 py-0.5 rounded bg-mustard text-espresso text-[10px] font-extrabold">
+                                          {lang === 'vi' ? 'Bỏ sót' : 'Missed'}
+                                        </span>
+                                      )}
+                                      {isCorrect && isPicked && (
+                                        <span className="px-1.5 py-0.5 rounded bg-sage text-cream-light text-[10px] font-extrabold">
+                                          {lang === 'vi' ? 'Đúng' : 'Right'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {rationale && (
+                                      <div className="mt-1 text-[11px] opacity-90 italic">→ {rationale}</div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Per-row diff for Yes/No */}
+                          {q.type === 'true_false' && q.statements && (
+                            <div className="space-y-1.5">
+                              {q.statements.map((s, i) => {
+                                const picked = userAnswer?.trueFalseMap?.[s.id];
+                                const ok = picked === s.correct;
+                                return (
+                                  <div
+                                    key={s.id}
+                                    className={`rounded-xl px-3 py-2 text-xs border flex flex-wrap items-center justify-between gap-2 ${
+                                      ok ? 'bg-sage-soft border-sage/50' : 'bg-terracotta-soft border-terracotta/50'
+                                    }`}
+                                  >
+                                    <span className="font-medium text-espresso flex-1">
+                                      {i + 1}. {s.text[lang]}
+                                    </span>
+                                    <span className="text-[11px] font-extrabold whitespace-nowrap">
+                                      {lang === 'vi' ? 'Bạn:' : 'You:'}{' '}
+                                      {typeof picked === 'boolean' ? (picked ? 'Yes' : 'No') : '—'} ·{' '}
+                                      <span className="text-sage-dark">
+                                        {lang === 'vi' ? 'Đúng:' : 'Key:'} {s.correct ? 'Yes' : 'No'}
+                                      </span>
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Per-pair diff for Match */}
+                          {q.type === 'match' && q.matchPairs && (
+                            <div className="space-y-1.5">
+                              {q.matchPairs.map((p) => {
+                                const chosenId = userAnswer?.matchMap?.[p.id];
+                                const chosenPair = q.matchPairs!.find((x) => x.id === chosenId);
+                                const ok = chosenId === p.id;
+                                return (
+                                  <div
+                                    key={p.id}
+                                    className={`rounded-xl px-3 py-2 text-xs border space-y-0.5 ${
+                                      ok ? 'bg-sage-soft border-sage/50' : 'bg-terracotta-soft border-terracotta/50'
+                                    }`}
+                                  >
+                                    <div className="font-extrabold text-espresso">
+                                      {p.prompt[lang]} {ok ? '✓' : '✗'}
+                                    </div>
+                                    {!ok && (
+                                      <div className="text-terracotta-dark">
+                                        {lang === 'vi' ? 'Bạn ghép: ' : 'You matched: '}
+                                        {chosenPair ? chosenPair.target[lang] : lang === 'vi' ? '(Chưa ghép)' : '(Blank)'}
+                                      </div>
+                                    )}
+                                    <div className="text-sage-dark font-semibold">
+                                      {lang === 'vi' ? 'Đúng: ' : 'Correct: '}
+                                      {p.target[lang]}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Per-step diff for Order */}
+                          {q.type === 'order' && q.orderedSteps && (
+                            <div className="space-y-1.5">
+                              {q.orderedSteps.map((step, correctIdx) => {
+                                const userIdx = (userAnswer?.orderedIds ?? []).indexOf(step.id);
+                                const ok = userIdx === correctIdx;
+                                return (
+                                  <div
+                                    key={step.id}
+                                    className={`rounded-xl px-3 py-2 text-xs border flex flex-wrap items-center justify-between gap-2 ${
+                                      ok ? 'bg-sage-soft border-sage/50' : 'bg-terracotta-soft border-terracotta/50'
+                                    }`}
+                                  >
+                                    <span className="font-medium text-espresso flex-1">
+                                      <strong className="font-mono text-sage-dark mr-1.5">#{correctIdx + 1}</strong>
+                                      {step.text[lang]}
+                                    </span>
+                                    {!ok && (
+                                      <span className="px-2 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold whitespace-nowrap">
+                                        {userIdx >= 0
+                                          ? lang === 'vi'
+                                            ? `Bạn đặt #${userIdx + 1}`
+                                            : `You placed #${userIdx + 1}`
+                                          : lang === 'vi'
+                                          ? 'Chưa đặt'
+                                          : 'Unplaced'}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          <p className="text-xs sm:text-sm text-espresso-muted bg-cream-light/85 rounded-xl p-3 border border-dashed border-espresso/15 leading-relaxed">
+                            <strong className="text-stage">{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
+                            {q.explanation[lang]}
+                          </p>
+
+                          {(q.concept || q.nextCue) && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                              {q.concept && (
+                                <div className="rounded-xl bg-cream-light border border-cream-edge p-2.5 flex items-start gap-2">
+                                  <BookOpen className="w-4 h-4 text-stage shrink-0 mt-0.5" />
+                                  <div>
+                                    <strong className="text-stage block text-[10px] uppercase">
+                                      {lang === 'vi' ? 'Khái niệm cần nhớ' : 'Key Concept'}
+                                    </strong>
+                                    <span className="text-espresso font-medium">{q.concept[lang]}</span>
+                                  </div>
+                                </div>
+                              )}
+                              {q.nextCue && (
+                                <div className="rounded-xl bg-mustard-soft/75 border border-mustard/60 p-2.5 flex items-start gap-2">
+                                  <Lightbulb className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+                                  <div>
+                                    <strong className="text-terracotta-dark block text-[10px] uppercase">
+                                      {lang === 'vi' ? 'Dấu hiệu nhận diện lần sau' : 'Next-Time Cue'}
+                                    </strong>
+                                    <span className="text-espresso font-medium">{q.nextCue[lang]}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <p className="font-semibold text-sm sm:text-[15px] text-espresso">{q.prompt[lang]}</p>
-                        <p className="text-xs sm:text-sm text-espresso-muted bg-cream-light/85 rounded-xl p-3 border border-dashed border-espresso/15 leading-relaxed">
-                          <strong className="text-stage">{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
-                          {q.explanation[lang]}
-                        </p>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -1176,8 +1643,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <div className="space-y-3">
                 <p className="text-xs font-hand font-bold text-terracotta">
                   {activeLang === 'vi'
-                    ? `Chọn tất cả đáp án đúng (${currentQuestion.correctIds?.length ?? 2} lựa chọn).`
-                    : `Select all correct options (${currentQuestion.correctIds?.length ?? 2} choices).`}
+                    ? `Chọn đúng ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} đáp án.`
+                    : `Select EXACTLY ${currentQuestion.selectCount ?? currentQuestion.correctIds?.length ?? 2} options.`}
                 </p>
                 {currentQuestion.options?.map((opt) => {
                   const selected = currentAnswer.selectedIds ?? [];
