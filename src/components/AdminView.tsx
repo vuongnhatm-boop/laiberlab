@@ -17,6 +17,7 @@ import {
 } from '../lib/firebase';
 import { exportBM01Csv } from '../lib/storage';
 import type { ExamAttempt, Lang, RegistrationRecord, StudentProfile } from '../types';
+import { ConfirmModal } from './ConfirmModal';
 import { StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface AdminViewProps {
@@ -44,6 +45,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'verified' | 'qualified'>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { type: 'delete'; record: RegistrationRecord }
+    | { type: 'clearAll' }
+    | null
+  >(null);
+  const [visibleAttempts, setVisibleAttempts] = useState(20);
 
   const totalStudents = useMemo(
     () => registrations.reduce((sum, r) => sum + r.members.length, 0),
@@ -96,40 +103,36 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const removeRecord = async (rec: RegistrationRecord) => {
-    const label = rec.members[0]?.fullName || rec.id;
-    const ok = window.confirm(
-      lang === 'vi'
-        ? `Xóa vĩnh viễn đơn đăng ký của "${label}" (${rec.id}) trên máy chủ Firestore?`
-        : `Permanently delete registration for "${label}" (${rec.id}) from Firestore?`
-    );
-    if (!ok) return;
-    setBusyId(rec.id);
-    try {
-      await deleteRegistrationCloud(rec.id);
-      onRegistrationsChange(registrations.filter((r) => r.id !== rec.id));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      onNotice?.(
-        lang === 'vi'
-          ? `Không xóa được đơn trên Firestore: ${msg}`
-          : `Failed to delete record on Firestore: ${msg}`
-      );
-    } finally {
-      setBusyId(null);
-    }
+  const removeRecord = (rec: RegistrationRecord) => {
+    setConfirmAction({ type: 'delete', record: rec });
   };
 
-  const clearAllRecords = async () => {
-    if (
-      !window.confirm(
-        lang === 'vi'
-          ? 'Xóa toàn bộ danh sách đăng ký trên máy chủ để làm mới?'
-          : 'Clear all registrations on the server to start fresh?'
-      )
-    ) {
+  const clearAllRecords = () => {
+    setConfirmAction({ type: 'clearAll' });
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.type === 'delete') {
+      const rec = confirmAction.record;
+      setBusyId(rec.id);
+      try {
+        await deleteRegistrationCloud(rec.id);
+        onRegistrationsChange(registrations.filter((r) => r.id !== rec.id));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        onNotice?.(
+          lang === 'vi'
+            ? `Không xóa được đơn trên Firestore: ${msg}`
+            : `Failed to delete record on Firestore: ${msg}`
+        );
+      } finally {
+        setBusyId(null);
+        setConfirmAction(null);
+      }
       return;
     }
+
     setClearing(true);
     try {
       await Promise.all(registrations.map((rec) => deleteRegistrationCloud(rec.id)));
@@ -143,6 +146,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       );
     } finally {
       setClearing(false);
+      setConfirmAction(null);
     }
   };
 
@@ -170,15 +174,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   ? `Firebase Cloud đang bật${user ? ` · ${user.email}` : ' (hãy đăng nhập Google Admin)'}`
                   : `Firebase Cloud active${user ? ` · ${user.email}` : ' (sign in as Admin)'}`
                 : lang === 'vi'
-                  ? 'Chế độ lưu cục bộ · Chưa gắn VITE_FIREBASE_* env'
-                  : 'Local mode · VITE_FIREBASE_* env not set yet'}
+                  ? 'Cloud Firestore chưa kết nối · Thiếu biến môi trường VITE_FIREBASE_*'
+                  : 'Cloud Firestore disconnected · VITE_FIREBASE_* env vars missing'}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
             <button
               onClick={clearAllRecords}
-              disabled={registrations.length === 0 || clearing}
+              disabled={registrations.length === 0 || clearing || busyId !== null}
               className="felt-btn inline-flex items-center gap-2 px-4 py-3.5 bg-cream-light text-terracotta-dark font-extrabold text-sm"
             >
               <Trash2 className="w-4 h-4" />
@@ -230,7 +234,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <WoodenButton size={16} color="#E5A931" threadColor="#2B231D" />
             </div>
             <div className="font-display font-bold text-3xl text-terracotta tabular-nums">
-              {teamCount} <span className="text-base text-espresso-light font-medium">/ 15</span>
+              {teamCount} <span className="text-base text-espresso-muted font-medium">/ 15</span>
             </div>
             <div className="text-[11px] text-espresso-muted">
               {lang === 'vi' ? 'Chỉ tiêu tối đa dự Vòng 2/trường' : 'Max Round 2 teams/school'}
@@ -268,7 +272,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <div className="bg-cream-light rounded-[26px] p-5 sm:p-6 shadow-felt stitched-card space-y-5">
           <div className="flex flex-col sm:flex-row gap-3 justify-between">
             <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-espresso-light absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-espresso-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -345,7 +349,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             <li key={i}>
                               <strong className="text-espresso">{m.fullName}</strong>{' '}
                               {m.cohort && (
-                                <span className="inline-block px-1.5 py-0.2 rounded bg-terracotta text-cream-light text-[10px] font-bold mr-1">
+                                <span className="inline-block px-1.5 py-0.2 rounded bg-terracotta-dark text-cream-light text-[10px] font-bold mr-1">
                                   {m.cohort}
                                 </span>
                               )}
@@ -375,7 +379,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 </a>
                               </div>
                             ) : (
-                              <span className="italic text-espresso-light">—</span>
+                              <span className="italic text-espresso-muted">—</span>
                             )}
                             {m.email && <div className="text-[11px] truncate max-w-[200px]">{m.email}</div>}
                           </div>
@@ -384,7 +388,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-4 px-3">
                         <select
                           value={rec.status}
-                          disabled={busyId === rec.id}
+                          disabled={busyId === rec.id || clearing}
                           aria-label={lang === 'vi' ? `Trạng thái đơn ${rec.id}` : `Status for ${rec.id}`}
                           onChange={(e) => setStatus(rec.id, e.target.value as RegistrationRecord['status'])}
                           className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
@@ -403,7 +407,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-4 pl-3 text-right">
                         <button
                           onClick={() => removeRecord(rec)}
-                          disabled={busyId === rec.id}
+                          disabled={busyId === rec.id || clearing}
                           aria-label={lang === 'vi' ? `Xóa đơn ${rec.id}` : `Delete record ${rec.id}`}
                           className="p-2 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors disabled:opacity-50"
                           title={lang === 'vi' ? 'Xóa hồ sơ' : 'Delete record'}
@@ -454,13 +458,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-2.5 pr-3 font-bold text-espresso">{p.displayName}</td>
                       <td className="py-2.5 px-3 text-espresso-muted">{p.email}</td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold">
+                        <span className="px-2 py-0.5 rounded bg-terracotta-dark text-cream-light text-[10px] font-extrabold">
                           {p.cohort} · {p.className}
                         </span>
                       </td>
                       <td className="py-2.5 pl-3 text-right text-xs text-espresso-muted">
                         {p.lastLoginAt || p.updatedAt
-                          ? new Date(p.lastLoginAt || p.updatedAt).toLocaleString('vi-VN')
+                          ? new Date(p.lastLoginAt || p.updatedAt).toLocaleString(
+                              lang === 'vi' ? 'vi-VN' : 'en-US'
+                            )
                           : '—'}
                       </td>
                     </tr>
@@ -489,54 +495,142 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 : 'No mock exam attempts yet. Students can take a test in “Mock Exam” to record scores here!'}
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {attempts.slice(0, 20).map((a) => (
-                <div
-                  key={a.id}
-                  className={`rounded-2xl border p-4 flex items-center justify-between gap-3 ${
-                    a.disqualified
-                      ? 'bg-terracotta-soft border-terracotta'
-                      : 'bg-cream/70 border-cream-edge'
-                  }`}
-                >
-                  <div>
-                    <div className="font-bold text-sm text-espresso">
-                      {a.studentName}{' '}
-                      {a.cohort && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-mustard-soft text-espresso ml-1">
-                          {a.cohort}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-espresso-muted">
-                      {a.className} · {a.track === 'genai' ? 'Gen AI' : 'AI–ITS'} · {a.mode === 'exam' ? 'Thi thật' : 'Luyện'}
-                    </div>
-                    {a.disqualified && (
-                      <div className="text-[10px] font-extrabold text-terracotta-dark mt-0.5">
-                        BỊ HỦY ({a.violations ?? 2}/2 vi phạm)
-                      </div>
-                    )}
-                    <div className="text-[11px] text-espresso-light mt-0.5">
-                      {new Date(a.completedAt).toLocaleString('vi-VN')}
-                    </div>
-                  </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {attempts.slice(0, visibleAttempts).map((a) => (
                   <div
-                    className={`px-3 py-1.5 rounded-xl font-display font-bold text-lg tabular-nums shrink-0 ${
+                    key={a.id}
+                    className={`rounded-2xl border p-4 flex items-center justify-between gap-3 ${
                       a.disqualified
-                        ? 'bg-espresso text-mustard'
-                        : a.passed
-                          ? 'bg-sage text-cream-light'
-                          : 'bg-terracotta-soft text-terracotta-dark'
+                        ? 'bg-terracotta-soft border-terracotta'
+                        : 'bg-cream/70 border-cream-edge'
                     }`}
                   >
-                    {a.scoreOutOf1000}
+                    <div>
+                      <div className="font-bold text-sm text-espresso">
+                        {a.studentName}{' '}
+                        {a.cohort && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-mustard-soft text-espresso ml-1">
+                            {a.cohort}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-espresso-muted">
+                        {a.className} · {a.track === 'genai' ? 'Gen AI' : 'AI–ITS'} ·{' '}
+                        {a.mode === 'exam'
+                          ? lang === 'vi'
+                            ? 'Thi thật'
+                            : 'Mock'
+                          : lang === 'vi'
+                            ? 'Luyện'
+                            : 'Practice'}
+                      </div>
+                      {a.disqualified && (
+                        <div className="text-[10px] font-extrabold text-terracotta-dark mt-0.5">
+                          {lang === 'vi'
+                            ? `BỊ HỦY (${a.violations ?? 2}/2 vi phạm)`
+                            : `VOIDED (${a.violations ?? 2}/2 violations)`}
+                        </div>
+                      )}
+                      <div className="text-[11px] text-espresso-muted mt-0.5">
+                        {new Date(a.completedAt).toLocaleString(
+                          lang === 'vi' ? 'vi-VN' : 'en-US'
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className={`px-3 py-1.5 rounded-xl font-display font-bold text-lg tabular-nums shrink-0 ${
+                        a.disqualified
+                          ? 'bg-espresso text-mustard'
+                          : a.passed
+                            ? 'bg-sage text-cream-light'
+                            : 'bg-terracotta-soft text-terracotta-dark'
+                      }`}
+                    >
+                      {a.scoreOutOf1000}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {attempts.length > 20 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-dashed border-espresso/15">
+                  <span className="text-xs font-semibold text-espresso-muted">
+                    {lang === 'vi'
+                      ? `Hiển thị ${Math.min(visibleAttempts, attempts.length)} / ${attempts.length} lượt gần nhất`
+                      : `Showing ${Math.min(visibleAttempts, attempts.length)} / ${attempts.length} most recent attempts`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {visibleAttempts > 20 && (
+                      <button
+                        type="button"
+                        onClick={() => setVisibleAttempts(20)}
+                        className="px-3.5 py-1.5 rounded-xl bg-cream-warm text-espresso text-xs font-bold hover:opacity-90"
+                      >
+                        {lang === 'vi' ? 'Thu gọn' : 'Show less'}
+                      </button>
+                    )}
+                    {visibleAttempts < attempts.length && (
+                      <button
+                        type="button"
+                        onClick={() => setVisibleAttempts((prev) => prev + 20)}
+                        className="felt-btn px-4 py-1.5 bg-stage text-cream-light text-xs font-bold"
+                      >
+                        {lang === 'vi'
+                          ? `Xem thêm (${Math.min(20, attempts.length - visibleAttempts)})`
+                          : `Show more (${Math.min(20, attempts.length - visibleAttempts)})`}
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmAction !== null}
+        title={
+          confirmAction?.type === 'clearAll'
+            ? lang === 'vi'
+              ? 'Xóa toàn bộ danh sách đăng ký?'
+              : 'Clear all registrations?'
+            : lang === 'vi'
+              ? 'Xóa vĩnh viễn đơn đăng ký?'
+              : 'Delete registration permanently?'
+        }
+        description={
+          confirmAction?.type === 'clearAll'
+            ? lang === 'vi'
+              ? `Hành động này sẽ xóa toàn bộ ${registrations.length} đơn đăng ký trên máy chủ Cloud Firestore để làm mới.`
+              : `This will permanently delete all ${registrations.length} registrations on Cloud Firestore.`
+            : confirmAction?.type === 'delete'
+              ? lang === 'vi'
+                ? `Xóa vĩnh viễn đơn đăng ký của "${confirmAction.record.members[0]?.fullName || confirmAction.record.id}" (${confirmAction.record.id}) trên máy chủ Firestore?`
+                : `Permanently delete registration for "${confirmAction.record.members[0]?.fullName || confirmAction.record.id}" (${confirmAction.record.id}) from Firestore?`
+              : ''
+        }
+        confirmLabel={
+          clearing || busyId !== null
+            ? lang === 'vi'
+              ? 'Đang xóa…'
+              : 'Deleting…'
+            : confirmAction?.type === 'clearAll'
+              ? lang === 'vi'
+                ? 'Xóa toàn bộ'
+                : 'Clear All'
+              : lang === 'vi'
+                ? 'Xóa đơn'
+                : 'Delete'
+        }
+        cancelLabel={lang === 'vi' ? 'Hủy' : 'Cancel'}
+        danger
+        busy={clearing || busyId !== null}
+        onConfirm={handleConfirmAction}
+        onCancel={() => {
+          if (!clearing && busyId === null) setConfirmAction(null);
+        }}
+      />
     </section>
   );
 };

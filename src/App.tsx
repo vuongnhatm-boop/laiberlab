@@ -72,8 +72,13 @@ export default function App() {
   }, [authHydrating, isAdmin, activeTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    let activeUid: string | null = null;
+    let authRequestId = 0;
+
     handleGoogleRedirectResult()
       .then((redirectUser) => {
+        if (cancelled) return;
         if (redirectUser) {
           setNotice(
             langRef.current === 'vi'
@@ -83,10 +88,15 @@ export default function App() {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         setNotice(formatAuthError(err, langRef.current));
       });
 
     const unsub = subscribeAuth(async (nextUser) => {
+      const reqId = ++authRequestId;
+      activeUid = nextUser?.uid ?? null;
+      const isStale = () => cancelled || reqId !== authRequestId || activeUid !== (nextUser?.uid ?? null);
+
       setUser(nextUser);
       setAuthHydrating(false);
       if (!nextUser) {
@@ -122,6 +132,7 @@ export default function App() {
       if (isFirebaseConfigured) {
         try {
           const cloudProfile = await fetchStudentProfileCloud(nextUser.uid);
+          if (isStale()) return;
           if (cloudProfile) {
             const refreshed: StudentProfile = {
               ...cloudProfile,
@@ -134,6 +145,7 @@ export default function App() {
             saveStudentProfileCloud(resolved).catch(() => {});
           }
         } catch (err) {
+          if (isStale()) return;
           console.warn('Firestore profile fetch error (keeping cached cookie profile):', err);
           if (!resolved) {
             setNotice(
@@ -150,6 +162,7 @@ export default function App() {
           fetchRegistrationsCloud(nextUser),
           fetchAttemptsCloud(nextUser),
         ]);
+        if (isStale()) return;
         if (regsRes.status === 'fulfilled') {
           setRegistrations(regsRes.value);
         } else {
@@ -167,8 +180,10 @@ export default function App() {
         if (isAdminUser(nextUser)) {
           try {
             const profiles = await fetchAllProfilesCloud();
+            if (isStale()) return;
             setAllProfiles(profiles);
           } catch (err) {
+            if (isStale()) return;
             failedCols.push('laiberlab_profiles');
             lastCode = formatFirestoreErrorCode(err);
             console.warn('Firestore all-profiles fetch error:', err);
@@ -183,6 +198,7 @@ export default function App() {
         }
       }
 
+      if (isStale()) return;
       setCloudLoading(false);
       setProfile(resolved);
       // Only prompt setup if NO locked profile exists in Firestore, cookie, OR localStorage!
@@ -192,7 +208,10 @@ export default function App() {
         setProfileModalOpen(false);
       }
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
 
   const handleSaveProfile = async (displayName: string, cohort: Cohort, className: string) => {
@@ -211,12 +230,11 @@ export default function App() {
       updatedAt: now,
       lastLoginAt: now,
     };
-    // Persist cookie + localStorage backup immediately so user never gets trapped in the setup modal!
-    saveSessionCookie(nextProfile);
-    setProfile(nextProfile);
-    setProfileModalOpen(false);
     try {
       await saveStudentProfileCloud(nextProfile);
+      saveSessionCookie(nextProfile);
+      setProfile(nextProfile);
+      setProfileModalOpen(false);
       setNotice(
         lang === 'vi'
           ? `Đã lưu & đồng bộ hồ sơ: ${displayName} · ${cohort} (${className})`
@@ -224,12 +242,13 @@ export default function App() {
       );
     } catch (err) {
       console.error('Failed to save profile to Firestore:', err);
-      const code = (err as { code?: string })?.code ?? '';
-      setNotice(
+      const code = formatFirestoreErrorCode(err);
+      const message =
         lang === 'vi'
-          ? `Đã nhớ trên cookie (${displayName} · ${cohort} ${className}), nhưng Firestore báo lỗi [${code || 'permission-denied'}] — cần Publish Rules laiberlab_profiles trên ielts-e38b4!`
-          : `Saved in cookie, but Firestore returned [${code || 'permission-denied'}] — publish laiberlab_profiles rules on ielts-e38b4!`
-      );
+          ? `Không lưu được hồ sơ lên máy chủ Firestore [${code || 'permission-denied'}]. Vui lòng thử lại.`
+          : `Failed to save profile to Firestore [${code || 'permission-denied'}]. Please try again.`;
+      setNotice(message);
+      throw new Error(message);
     } finally {
       setProfileSaving(false);
     }
@@ -320,7 +339,9 @@ export default function App() {
         authLoading={authLoading}
         onGoogleLogin={handleGoogleLogin}
         onOpenProfileSetup={() => {
-          if (!profile?.locked) setProfileModalOpen(true);
+          if (!profile?.locked || !profile?.cohort || !profile?.className) {
+            setProfileModalOpen(true);
+          }
         }}
         onLogout={handleLogout}
       />
@@ -328,7 +349,7 @@ export default function App() {
       {notice && (
         <div
           role="status"
-          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 bg-mustard-soft border-2 border-dashed border-terracotta rounded-2xl shadow-felt-deep px-4 py-3 text-xs sm:text-sm font-bold text-espresso flex items-start justify-between gap-3"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-[60] bg-mustard-soft border-2 border-dashed border-terracotta rounded-2xl shadow-felt-deep px-4 py-3 text-xs sm:text-sm font-bold text-espresso flex items-start justify-between gap-3"
         >
           <span className="leading-snug">{notice}</span>
           <button
@@ -341,7 +362,7 @@ export default function App() {
         </div>
       )}
 
-      {user && (!profile?.locked || !profile?.className) && (
+      {user && (!profile?.locked || !profile?.cohort || !profile?.className) && (
         <ProfileSetupModal
           open={profileModalOpen}
           lang={lang}
@@ -398,7 +419,9 @@ export default function App() {
               authError={authError}
               onGoogleLogin={handleGoogleLogin}
               onOpenProfileSetup={() => {
-                if (!profile?.locked) setProfileModalOpen(true);
+                if (!profile?.locked || !profile?.cohort || !profile?.className) {
+                  setProfileModalOpen(true);
+                }
               }}
               onRegistered={(records) => setRegistrations(records)}
               onStartExam={() => handleStartExam('genai')}

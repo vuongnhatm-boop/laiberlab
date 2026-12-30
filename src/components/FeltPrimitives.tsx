@@ -143,9 +143,9 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
           <text x="58" y="31" textAnchor="middle" fill="#FBF7F0" fontSize="8" fontWeight="700">ROLE</text>
           <rect x="98" y="20" width="96" height="16" rx="8" fill="#E5A931" />
           <text x="146" y="31" textAnchor="middle" fill="#2B231D" fontSize="8" fontWeight="700">CONTEXT</text>
-          <rect x="24" y="44" width="84" height="16" rx="8" fill="#5B7E62" />
+          <rect x="24" y="44" width="84" height="16" rx="8" fill="#436049" />
           <text x="66" y="55" textAnchor="middle" fill="#FBF7F0" fontSize="8" fontWeight="700">TASK</text>
-          <rect x="114" y="44" width="80" height="16" rx="8" fill="#D25A43" />
+          <rect x="114" y="44" width="80" height="16" rx="8" fill="#A9412E" />
           <text x="154" y="55" textAnchor="middle" fill="#FBF7F0" fontSize="8" fontWeight="700">FORMAT</text>
           <rect x="24" y="70" width="170" height="20" rx="6" fill="#E3ECE4" />
           <text x="109" y="83" textAnchor="middle" fill="#2B231D" fontSize="8" fontWeight="700">+ EXAMPLES (FEW-SHOT)</text>
@@ -174,38 +174,35 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'curve-good':
       return (
-        <svg viewBox="0 0 220 116" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
-          <path d="M36 82 Q110 46 186 24" stroke="#5B7E62" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          <path d="M36 82 Q110 46 186 24" stroke="#436049" strokeWidth="3.5" fill="none" strokeLinecap="round" />
           {[[44,78],[68,62],[92,56],[118,46],[144,38],[172,28]].map(([x,y],i)=>(
             <circle key={i} cx={x} cy={y} r="4" fill="#24646B" />
           ))}
-          <text x="112" y="108" textAnchor="middle" fill="#436049" fontSize="8" fontWeight="700">MODEL A</text>
         </svg>
       );
     case 'curve-overfit':
       return (
-        <svg viewBox="0 0 220 116" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
-          <path d="M40 84 C52 24, 62 96, 82 52 C98 18, 114 88, 134 40 C150 12, 168 78, 184 22" stroke="#D25A43" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <path d="M40 84 C52 24, 62 96, 82 52 C98 18, 114 88, 134 40 C150 12, 168 78, 184 22" stroke="#A9412E" strokeWidth="3" fill="none" strokeLinecap="round" />
           {[[42,76],[62,74],[84,50],[108,58],[134,38],[162,48],[184,22]].map(([x,y],i)=>(
             <circle key={i} cx={x} cy={y} r="4" fill="#2B231D" />
           ))}
-          <text x="112" y="108" textAnchor="middle" fill="#A9412E" fontSize="8" fontWeight="700">MODEL B</text>
         </svg>
       );
     case 'curve-underfit':
       return (
-        <svg viewBox="0 0 220 116" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
-          <line x1="34" y1="60" x2="188" y2="54" stroke="#E5A931" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="34" y1="60" x2="188" y2="54" stroke="#8C6210" strokeWidth="3.5" strokeLinecap="round" />
           {[[44,84],[70,66],[96,42],[122,26],[150,36],[176,72]].map(([x,y],i)=>(
             <circle key={i} cx={x} cy={y} r="4" fill="#3F6A8A" />
           ))}
-          <text x="112" y="108" textAnchor="middle" fill="#8C6210" fontSize="8" fontWeight="700">MODEL C</text>
         </svg>
       );
     case 'split-leak':
@@ -226,7 +223,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
           <text x="66" y="48" textAnchor="middle" fill="#FBF7F0" fontSize="9" fontWeight="700">TRAIN 70%</text>
           <rect x="120" y="28" width="40" height="32" rx="8" fill="#E5A931" />
           <text x="140" y="48" textAnchor="middle" fill="#2B231D" fontSize="8" fontWeight="700">VAL</text>
-          <rect x="166" y="28" width="36" height="32" rx="8" fill="#5B7E62" />
+          <rect x="166" y="28" width="36" height="32" rx="8" fill="#436049" />
           <text x="184" y="48" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">TEST</text>
           <text x="110" y="88" textAnchor="middle" fill="#436049" fontSize="8" fontWeight="700">ISOLATED &amp; UNSEEN</text>
         </svg>
@@ -241,7 +238,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
           <rect x="90" y="34" width="50" height="44" rx="8" fill="#E5A931" />
           <text x="115" y="59" textAnchor="middle" fill="#2B231D" fontSize="8" fontWeight="700">LLM</text>
           <path d="M142 56 L158 56" stroke="#2B231D" strokeWidth="2.5" />
-          <rect x="160" y="34" width="46" height="44" rx="8" fill="#5B7E62" />
+          <rect x="160" y="34" width="46" height="44" rx="8" fill="#436049" />
           <text x="183" y="54" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">CITED</text>
           <text x="183" y="65" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">OUT</text>
         </svg>

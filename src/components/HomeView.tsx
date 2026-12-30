@@ -43,8 +43,8 @@ function getCountdown(targetIso: string) {
   return { days, hours, mins };
 }
 
-const perkIcon = (key: string) => {
-  const cls = 'w-6 h-6 text-cream-light';
+const perkIcon = (key: string, darkIcon = false) => {
+  const cls = `w-6 h-6 ${darkIcon ? 'text-espresso' : 'text-cream-light'}`;
   switch (key) {
     case 'gift':
       return <Gift className={cls} />;
@@ -87,7 +87,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             {/* Full-bleed hero image */}
             <img
               src="./images/hero-puppet-stage.jpg"
-              alt="Sân khấu búp bê vải nỉ AI or Behind với học sinh THPT Việt Nam và robot AI"
+              alt={
+                lang === 'vi'
+                  ? 'Sân khấu búp bê vải nỉ AI or Behind với học sinh THPT Việt Nam và robot AI'
+                  : 'AI or Behind felt puppet stage featuring Vietnamese high school students and an AI robot'
+              }
               width={1344}
               height={756}
               className="absolute inset-0 w-full h-full object-cover object-right lg:object-center"
@@ -198,7 +202,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
               {
                 value: '100 TR',
                 sub: { vi: 'Giải Nhất đồng đội', en: 'Grand Team Prize' },
-                bg: 'bg-terracotta text-cream-light',
+                bg: 'bg-terracotta-dark text-cream-light',
                 stitch: 'border-cream-light/40',
                 tilt: '-rotate-1',
               },
@@ -219,7 +223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
               {
                 value: '500',
                 sub: { vi: 'Bài thi miễn phí / trường', en: 'Free Seats / School' },
-                bg: 'bg-sage text-cream-light',
+                bg: 'bg-sage-dark text-cream-light',
                 stitch: 'border-cream-light/40',
                 tilt: 'rotate-1',
               },
@@ -255,12 +259,16 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="overflow-hidden rounded-[20px] puppet-spot-frame">
                   <img
                     src="./images/prize-trophy.jpg"
-                    alt="Cúp vàng vải nỉ thủ công tượng trưng cho giải thưởng 100 triệu VNĐ"
+                    alt={
+                      lang === 'vi'
+                        ? 'Cúp vàng vải nỉ thủ công tượng trưng cho giải thưởng 100 triệu VNĐ'
+                        : 'Handcrafted gold felt trophy representing the 100 million VND grand prize'
+                    }
                     className="w-full aspect-square object-cover"
                   />
                 </div>
                 <div className="absolute -top-4 -right-3">
-                  <StitchedBadge bg="bg-terracotta" text="text-cream-light" tilt="rotate-6">
+                  <StitchedBadge bg="bg-terracotta-dark" text="text-cream-light" tilt="rotate-6">
                     {lang === 'vi' ? 'Tổng 10 giải QG' : '10 National Awards'}
                   </StitchedBadge>
                 </div>
@@ -313,7 +321,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                         <div className={`font-display font-bold text-2xl sm:text-[26px] ${idx === 0 ? 'text-mustard' : 'text-terracotta-dark'}`}>
                           {prize.amount}
                         </div>
-                        <div className={`text-xs font-semibold ${idx === 0 ? 'text-cream-light/75' : 'text-espresso-light'}`}>
+                        <div className={`text-xs font-semibold ${idx === 0 ? 'text-cream-light/75' : 'text-espresso-muted'}`}>
                           {prize.perLabel[lang]}
                         </div>
                       </div>
@@ -357,7 +365,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
             <div className="max-w-2xl">
-              <StitchedBadge bg="bg-sage" text="text-cream-light" tilt="rotate-1">
+              <StitchedBadge bg="bg-sage-dark" text="text-cream-light" tilt="rotate-1">
                 {lang === 'vi' ? 'Đặc quyền thí sinh' : 'Student Privileges'}
               </StitchedBadge>
               <h2 className="font-display font-bold text-3xl sm:text-4xl text-espresso mt-3">
@@ -375,7 +383,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             <div className="flex items-center gap-4 bg-cream-light p-3 pr-5 rounded-3xl shadow-felt-sm stitched-card shrink-0">
               <img
                 src="./images/certificate-owl.jpg"
-                alt="Búp bê cú nỉ cầm bằng chứng chỉ quốc tế"
+                alt={
+                  lang === 'vi'
+                    ? 'Búp bê cú nỉ cầm bằng chứng chỉ quốc tế'
+                    : 'Felt owl puppet holding an international certificate'
+                }
                 className="w-20 h-20 rounded-2xl object-cover puppet-spot-frame"
               />
               <div className="max-w-[200px]">
@@ -401,7 +413,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                   className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-[0_3px_0_rgba(43,35,29,0.18)] mb-4"
                   style={{ backgroundColor: perk.color }}
                 >
-                  {perkIcon(perk.icon)}
+                  {perkIcon(perk.icon, ['#E6A92E', '#E5A931', '#E2A32D'].includes(perk.color.toUpperCase()))}
                 </div>
                 <h3 className="font-display font-bold text-lg text-espresso leading-snug">
                   {perk.title[lang]}
@@ -450,11 +462,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
               <div className="flex items-center gap-4 bg-cream-light p-3 rounded-3xl shadow-felt stitched-card max-w-md rotate-1">
                 <img
                   src="./images/ai-robot-puppet.jpg"
-                  alt="Búp bê robot AI vải nỉ màu xanh ngọc"
+                  alt={
+                    lang === 'vi'
+                      ? 'Búp bê robot AI vải nỉ màu xanh ngọc'
+                      : 'Teal felt AI robot puppet'
+                  }
                   className="w-24 h-24 rounded-2xl object-cover puppet-spot-frame shrink-0 animate-stop-float"
                 />
                 <div className="pr-2">
-                  <div className="font-hand font-bold text-terracotta text-sm">
+                  <div className="font-hand font-bold text-terracotta-dark text-sm">
                     {lang === 'vi' ? 'Chào bạn, mình là LAI!' : 'Hi, I am LAI!'}
                   </div>
                   <p className="text-xs text-espresso-muted mt-1 leading-snug">
@@ -507,7 +523,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             {/* Track 2: AI-ITS */}
             <div className="relative rounded-[26px] bg-cream-light text-espresso p-6 sm:p-8 shadow-felt stitched-card flex flex-col">
               <div className="flex items-center justify-between gap-2 mb-4">
-                <span className="px-3 py-1 rounded-full bg-terracotta text-cream-light font-bold text-xs">
+                <span className="px-3 py-1 rounded-full bg-terracotta-dark text-cream-light font-bold text-xs">
                   {lang === 'vi' ? 'VCK Quốc gia · Phần 1' : 'National Finals · Part 1'}
                 </span>
                 <span className="text-xs font-hand text-espresso-muted">{itsCount} {lang === 'vi' ? 'câu hỏi' : 'questions'}</span>
@@ -547,7 +563,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
       <section className="felt-surface-warm py-14 lg:py-20 border-y-2 border-dashed border-cream-edge">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <StitchedBadge bg="bg-terracotta" text="text-cream-light" tilt="-rotate-1">
+            <StitchedBadge bg="bg-terracotta-dark" text="text-cream-light" tilt="-rotate-1">
               <Calendar className="w-3.5 h-3.5" />
               {lang === 'vi' ? 'Lộ trình 2026–2027' : '2026–2027 Roadmap'}
             </StitchedBadge>
@@ -565,13 +581,19 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                      step.accent === '#E2A32D' ? 'text-espresso' : 'text-cream-light'
+                      ['#E2A32D', '#E5A931', '#E6A92E'].includes(step.accent.toUpperCase())
+                        ? 'text-espresso'
+                        : 'text-cream-light'
                     }`}
                     style={{ backgroundColor: step.accent }}
                   >
                     {String(idx + 1).padStart(2, '0')} · {step.badge[lang]}
                   </span>
-                  <WoodenButton size={18} color={step.accent} threadColor={step.accent === '#E2A32D' ? '#2B231D' : '#FBF7F0'} />
+                  <WoodenButton
+                    size={18}
+                    color={step.accent}
+                    threadColor={['#E2A32D', '#E5A931', '#E6A92E'].includes(step.accent.toUpperCase()) ? '#2B231D' : '#FBF7F0'}
+                  />
                 </div>
                 <div className="font-display font-bold text-lg text-espresso">{step.title[lang]}</div>
                 <div className="font-hand text-xs font-bold text-terracotta-dark mt-1">
@@ -629,8 +651,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="relative rounded-[24px] p-2.5 bg-cream-light shadow-felt stitched-card rotate-1 max-w-md w-full">
                   <img
                     src="./images/student-team-puppets.jpg"
-                    alt="Nhóm 4 học sinh búp bê vải nỉ Việt Nam cùng bóng đèn ý tưởng AI"
-                    loading="lazy"
+                    alt={
+                      lang === 'vi'
+                        ? 'Nhóm 4 học sinh búp bê vải nỉ Việt Nam cùng bóng đèn ý tưởng AI'
+                        : 'Group of 4 Vietnamese high school felt puppets with an AI idea lightbulb'
+                    }
                     decoding="async"
                     className="w-full aspect-[4/3] object-cover rounded-[18px] puppet-spot-frame"
                   />
@@ -676,22 +701,32 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
             <div className="mt-5 space-y-3">
               {OFFICIAL_FAQS.map((faq, idx) => {
                 const open = openFaq === idx;
+                const triggerId = `faq-trigger-${idx}`;
+                const panelId = `faq-panel-${idx}`;
                 return (
                   <div key={idx} className="bg-cream-light rounded-2xl shadow-felt-sm overflow-hidden border border-cream-edge">
                     <button
+                      id={triggerId}
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={panelId}
                       onClick={() => setOpenFaq(open ? null : idx)}
-                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-espresso hover:bg-cream-warm/45 transition-colors"
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-espresso hover:bg-cream-warm/45 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stage"
                     >
                       <span>{faq.q[lang]}</span>
                       <ChevronDown
-                        className={`w-5 h-5 text-terracotta shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+                        className={`w-5 h-5 text-terracotta-dark shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
                       />
                     </button>
-                    {open && (
-                      <div className="px-5 pb-4 pt-1 text-sm text-espresso-muted leading-relaxed border-t border-dashed border-espresso/10">
-                        {faq.a[lang]}
-                      </div>
-                    )}
+                    <div
+                      id={panelId}
+                      role="region"
+                      aria-labelledby={triggerId}
+                      hidden={!open}
+                      className="px-5 pb-4 pt-1 text-sm text-espresso-muted leading-relaxed border-t border-dashed border-espresso/10"
+                    >
+                      {faq.a[lang]}
+                    </div>
                   </div>
                 );
               })}

@@ -24,6 +24,7 @@ export default {
         mustard: {
           DEFAULT: '#E5A931',
           dark: '#C08617',
+          ink: '#8C6210',
           soft: '#FBF0D1',
         },
         sage: {

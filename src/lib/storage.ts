@@ -1,4 +1,4 @@
-import type { ExamQuestion, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
+import type { ExamQuestion, Lang, RegistrationRecord, StudentProfile, UserAnswer } from '../types';
 
 const PROFILES_KEY = 'aob_student_profiles_v2';
 const SESSION_COOKIE_NAME = 'aob_student_session';
@@ -237,6 +237,24 @@ export function analyzeQuestionMistake(
   };
 }
 
+function localizeMistakeStatus(status: string, lang: Lang): string {
+  if (lang === 'en') {
+    if (status === 'unanswered' || status === 'Bỏ trống') return 'Unanswered';
+    if (status === 'wrong' || status === 'Sai') return 'Incorrect';
+    if (status === 'correct' || status === 'Đúng') return 'Correct';
+    if (status === 'partial') return 'Partial';
+    if (status.startsWith('Đúng một phần')) {
+      return status.replace('Đúng một phần', 'Partial');
+    }
+    return status;
+  }
+  if (status === 'unanswered') return 'Bỏ trống';
+  if (status === 'wrong') return 'Sai';
+  if (status === 'correct') return 'Đúng';
+  if (status === 'partial') return 'Đúng một phần';
+  return status;
+}
+
 export function exportMistakeNotebookCsv(
   studentName: string,
   attemptId: string,
@@ -253,24 +271,43 @@ export function exportMistakeNotebookCsv(
     concept: string;
     nextCue: string;
     reviewSchedule: string;
-  }[]
+  }[],
+  lang: Lang = 'vi'
 ): void {
-  const headers = [
-    'STT',
-    'Mã lượt thi',
-    'Thí sinh',
-    'Mã câu',
-    'Miền',
-    'Dạng',
-    'Trạng thái',
-    'Câu hỏi',
-    'Bạn chọn',
-    'Đáp án đúng',
-    'Loại bẫy / Lỗi',
-    'Khái niệm cần nhớ',
-    'Dấu hiệu lần sau',
-    'Lịch ôn lại (+1/+3/+7 ngày)',
-  ];
+  const headers =
+    lang === 'en'
+      ? [
+          'No.',
+          'Attempt ID',
+          'Student',
+          'Question ID',
+          'Domain',
+          'Type',
+          'Status',
+          'Question',
+          'Your Answer',
+          'Correct Answer',
+          'Trap / Error Type',
+          'Key Concept',
+          'Next-Time Cue',
+          'Review Schedule (+1/+3/+7 days)',
+        ]
+      : [
+          'STT',
+          'Mã lượt thi',
+          'Thí sinh',
+          'Mã câu',
+          'Miền',
+          'Dạng',
+          'Trạng thái',
+          'Câu hỏi',
+          'Bạn chọn',
+          'Đáp án đúng',
+          'Loại bẫy / Lỗi',
+          'Khái niệm cần nhớ',
+          'Dấu hiệu lần sau',
+          'Lịch ôn lại (+1/+3/+7 ngày)',
+        ];
   const csvRows = [headers.map(csvEscape).join(',')];
   rows.forEach((r) => {
     csvRows.push(
@@ -281,7 +318,7 @@ export function exportMistakeNotebookCsv(
         r.questionId,
         r.domain,
         r.type,
-        r.status,
+        localizeMistakeStatus(r.status, lang),
         r.prompt,
         r.yourAnswer,
         r.correctAnswer,
@@ -298,7 +335,10 @@ export function exportMistakeNotebookCsv(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `SoLoi_AIorBehind_${attemptId}.csv`;
+  a.download =
+    lang === 'en'
+      ? `MistakeNotebook_AIorBehind_${attemptId}.csv`
+      : `SoLoi_AIorBehind_${attemptId}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -306,11 +346,15 @@ export function exportMistakeNotebookCsv(
 }
 
 export function csvEscape(value: string | number | boolean | undefined): string {
-  const str = String(value ?? '');
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const raw = String(value ?? '');
+  const safe =
+    /^[=+\-@\t\r]/.test(raw) || /^[=+\-@\t\r]/.test(raw.trimStart())
+      ? `'${raw}`
+      : raw;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return str;
+  return safe;
 }
 
 /** Exports registrations in UTF-8 BOM CSV format matching school BM01 submission needs */

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import { DOMAINS } from '../data/competition';
@@ -60,6 +61,7 @@ import type {
   TrackId,
   UserAnswer,
 } from '../types';
+import { ConfirmModal } from './ConfirmModal';
 import {
   FeltStar,
   StitchedBadge,
@@ -108,13 +110,23 @@ function renderRichText(raw: string): React.ReactNode {
   });
 }
 
+/** Strip lightweight **bold**, *italic*, and `code` tokens for plain-text summaries & CSV exports. */
+function stripRichText(raw: string): string {
+  return raw
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/`/g, '');
+}
+
 const QUESTION_TYPE_LABEL: Record<QuestionType, { vi: string; en: string; color: string }> = {
   single: { vi: 'Chọn 1 đáp án', en: 'Single Choice', color: '#24646B' },
-  multi: { vi: 'Chọn nhiều đáp án', en: 'Multiple Response', color: '#D25A43' },
-  true_false: { vi: 'Đúng / Sai', en: 'True / False Matrix', color: '#5B7E62' },
+  multi: { vi: 'Chọn nhiều đáp án', en: 'Multiple Response', color: '#A9412E' },
+  true_false: { vi: 'Đúng / Sai', en: 'True / False Matrix', color: '#436049' },
   order: { vi: 'Sắp xếp bước', en: 'Order Steps (Drag)', color: '#3F6A8A' },
   match: { vi: 'Kéo thả / Ghép cặp', en: 'Match Concepts', color: '#9C5A46' },
-  visual: { vi: 'Chọn hình ảnh', en: 'Visual Diagram', color: '#C08617' },
+  visual: { vi: 'Chọn hình ảnh', en: 'Visual Diagram', color: '#8C6210' },
 };
 
 const SortableStepItem: React.FC<{
@@ -122,8 +134,9 @@ const SortableStepItem: React.FC<{
   index: number;
   total: number;
   label: string;
+  lang: Lang;
   onMove: (dir: -1 | 1) => void;
-}> = ({ id, index, total, label, onMove }) => {
+}> = ({ id, index, total, label, lang, onMove }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -148,21 +161,23 @@ const SortableStepItem: React.FC<{
         {...listeners}
         style={{ touchAction: 'none' }}
         className="cursor-grab active:cursor-grabbing p-1.5 rounded-lg bg-cream-warm text-espresso-muted hover:text-espresso shrink-0"
-        aria-label="Kéo để sắp xếp"
+        aria-label={lang === 'vi' ? 'Kéo để sắp xếp' : 'Drag to reorder'}
       >
         <GripVertical className="w-5 h-5" />
       </button>
       <span className="w-7 h-7 rounded-full bg-stage text-cream-light font-bold text-xs flex items-center justify-center shrink-0">
         {index + 1}
       </span>
-      <span className="text-sm sm:text-[15px] text-espresso font-medium flex-1 leading-snug">{label}</span>
+      <span className="text-sm sm:text-[15px] text-espresso font-medium flex-1 leading-snug">
+        {renderRichText(label)}
+      </span>
       <div className="flex flex-col gap-0.5 shrink-0">
         <button
           type="button"
           onClick={() => onMove(-1)}
           disabled={index === 0}
           className="p-1 rounded bg-cream-warm hover:bg-mustard/50 disabled:opacity-30"
-          aria-label="Move up"
+          aria-label={lang === 'vi' ? 'Di chuyển lên' : 'Move up'}
         >
           <ArrowUp className="w-3.5 h-3.5" />
         </button>
@@ -171,7 +186,7 @@ const SortableStepItem: React.FC<{
           onClick={() => onMove(1)}
           disabled={index === total - 1}
           className="p-1 rounded bg-cream-warm hover:bg-mustard/50 disabled:opacity-30"
-          aria-label="Move down"
+          aria-label={lang === 'vi' ? 'Di chuyển xuống' : 'Move down'}
         >
           <ArrowDown className="w-3.5 h-3.5" />
         </button>
@@ -202,8 +217,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [schoolName, setSchoolName] = useState('');
   const [violations, setViolations] = useState(0);
   const [warningReason, setWarningReason] = useState<string | null>(null);
-  const lastViolationRef = React.useRef(0);
-  const finishedRef = React.useRef(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [savedAttemptNotice, setSavedAttemptNotice] = useState<string | null>(null);
+  const warningTitleId = useId();
+  const warningDescId = useId();
+  const warningDialogRef = useRef<HTMLDivElement | null>(null);
+  const warningAckBtnRef = useRef<HTMLButtonElement | null>(null);
+  const warningPrevFocusRef = useRef<HTMLElement | null>(null);
+  const examContentRef = useRef<HTMLDivElement | null>(null);
+  const lastViolationRef = useRef(0);
+  const finishedRef = useRef(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -230,6 +253,58 @@ export const ExamView: React.FC<ExamViewProps> = ({
   useEffect(() => {
     if (phase === 'lobby') setSessionLang(lang);
   }, [lang, phase]);
+
+  // Keep background exam content inert while Strike 1 or Confirm Submit dialog is open
+  const overlayOpen = phase === 'running' && (Boolean(warningReason) || confirmSubmitOpen);
+  useEffect(() => {
+    const el = examContentRef.current;
+    if (!el) return;
+    if (overlayOpen) {
+      el.setAttribute('inert', '');
+    } else {
+      el.removeAttribute('inert');
+    }
+  }, [overlayOpen]);
+
+  // Focus trap & auto-focus for Strike 1 warning alertdialog
+  useEffect(() => {
+    if (phase !== 'running' || !warningReason) return;
+    warningPrevFocusRef.current = document.activeElement as HTMLElement | null;
+    const focusTimer = window.setTimeout(() => {
+      warningAckBtnRef.current?.focus();
+    }, 0);
+
+    const handleTrapKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !warningDialogRef.current) return;
+      const focusables = Array.from(
+        warningDialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!warningDialogRef.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleTrapKeyDown, true);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('keydown', handleTrapKeyDown, true);
+      if (warningPrevFocusRef.current && typeof warningPrevFocusRef.current.focus === 'function') {
+        warningPrevFocusRef.current.focus();
+      }
+    };
+  }, [phase, warningReason]);
 
   // dnd-kit sensors with touch & keyboard safety
   const sensors = useSensors(
@@ -389,6 +464,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
     lastViolationRef.current = Date.now() + 1200; // grace period while entering fullscreen
     setViolations(0);
     setWarningReason(null);
+    setConfirmSubmitOpen(false);
+    setSavedAttemptNotice(null);
     setSessionSeed(seed);
     setSessionLang(activeSet.defaultLang && mode === 'exam' ? activeSet.defaultLang : lang);
     setQuestions(ordered);
@@ -407,10 +484,27 @@ export const ExamView: React.FC<ExamViewProps> = ({
   };
 
   const openSavedAttempt = (saved: ExamAttempt) => {
-    const reconstructed = (saved.questionIds ?? [])
+    const requestedIds = saved.questionIds ?? [];
+    const reconstructed = requestedIds
       .map((id) => QUESTION_BANK.find((q) => q.id === id))
       .filter((q): q is ExamQuestion => Boolean(q));
-    if (reconstructed.length === 0) return;
+    if (reconstructed.length === 0) {
+      setSavedAttemptNotice(
+        lang === 'vi'
+          ? 'Không tìm thấy dữ liệu câu hỏi gốc cho lượt thi này (ngân hàng đề có thể đã được cập nhật).'
+          : 'Original questions for this saved attempt could not be found (the question bank may have been updated).'
+      );
+      return;
+    }
+    if (reconstructed.length < requestedIds.length) {
+      setSavedAttemptNotice(
+        lang === 'vi'
+          ? `Lưu ý: chỉ khôi phục được ${reconstructed.length}/${requestedIds.length} câu hỏi từ lượt thi này do ngân hàng đề đã thay đổi.`
+          : `Note: only ${reconstructed.length}/${requestedIds.length} questions from this attempt could be restored because some items changed in the bank.`
+      );
+    } else {
+      setSavedAttemptNotice(null);
+    }
     setQuestions(reconstructed);
     setAnswers(saved.answers ?? {});
     setAttempt(saved);
@@ -423,6 +517,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     if (finishedRef.current) return;
     finishedRef.current = true;
     setWarningReason(null);
+    setConfirmSubmitOpen(false);
     exitFullscreenSafe();
 
     const disqualified = Boolean(opts?.disqualified);
@@ -517,7 +612,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
   }, [currentQuestion, sessionSeed]);
 
   const answeredCount = questions.filter((q) => isQuestionAnswered(q, answers[q.id])).length;
+  const unansweredRunningCount = questions.length - answeredCount;
   const flaggedCount = questions.filter((q) => answers[q.id]?.flagged).length;
+
+  const requestFinishExam = () => {
+    if (unansweredRunningCount > 0) {
+      setConfirmSubmitOpen(true);
+      return;
+    }
+    finishExam();
+  };
 
   const formatTime = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -545,12 +649,24 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   // ==================== LOBBY ====================
   if (phase === 'lobby') {
+    const genaiSets = EXAM_SETS.filter((s) => s.track === 'genai');
+    const itsSets = EXAM_SETS.filter((s) => s.track === 'ai-its');
+    const genaiBankCount = QUESTION_BANK.filter((q) => q.track === 'genai').length;
+    const itsBankCount = QUESTION_BANK.filter((q) => q.track === 'ai-its').length;
+    const rangeOf = (sets: ExamSetDefinition[]) => ({
+      minQ: Math.min(...sets.map((s) => s.questionCount)),
+      maxQ: Math.max(...sets.map((s) => s.questionCount)),
+      minM: Math.min(...sets.map((s) => s.durationMinutes)),
+      maxM: Math.max(...sets.map((s) => s.durationMinutes)),
+    });
+    const genaiRange = rangeOf(genaiSets);
+    const itsRange = rangeOf(itsSets);
     return (
       <section className="felt-surface-cream min-h-[calc(100vh-72px)] py-10 lg:py-14">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-cream-light rounded-[28px] p-6 sm:p-8 shadow-felt stitched-card">
             <div className="space-y-2.5 max-w-xl">
-              <StitchedBadge bg="bg-terracotta" text="text-cream-light" tilt="-rotate-1">
+              <StitchedBadge bg="bg-terracotta-dark" text="text-cream-light" tilt="-rotate-1">
                 <Sparkles className="w-3.5 h-3.5" />
                 {lang === 'vi' ? 'Phòng thi thử chuẩn Gmetrix / Certiport' : 'Gmetrix / Certiport Mock Studio'}
               </StitchedBadge>
@@ -565,7 +681,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </div>
             <img
               src="./images/ai-robot-puppet.jpg"
-              alt="LAI Robot vải nỉ"
+              alt={lang === 'vi' ? 'LAI Robot vải nỉ' : 'Felt LAI Robot mascot'}
               className="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl object-cover puppet-spot-frame shrink-0 animate-stop-float mx-auto md:mx-0"
             />
           </div>
@@ -580,9 +696,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'Generative AI Foundations',
                   desc:
                     lang === 'vi'
-                      ? 'Ngân hàng 48 câu (4 miền + tình huống sáng tạo): 5 bộ đề — Vòng trường 40q, Vòng loại Song ngữ 30q, Tình huống 20q, Chuyên đề Prompting & An toàn.'
-                      : '48 questions across 4 domains + creative scenarios: 5 curated sets including 40q Blueprint, Bilingual Qualifier, Scenarios & Drills.',
-                  time: lang === 'vi' ? 'Từ 13–40 câu · 18–50 phút' : '13–40q · 18–50 mins',
+                      ? `Ngân hàng ${genaiBankCount} câu (4 miền + tình huống sáng tạo): ${genaiSets.length} bộ đề — Vòng trường 40 câu, Vòng loại Song ngữ 30 câu, Tình huống 20 câu, Chuyên đề Prompting, An toàn & Khởi động nhanh.`
+                      : `${genaiBankCount} questions across 4 domains + creative scenarios: ${genaiSets.length} curated sets including 40q Blueprint, Bilingual Qualifier, Scenarios, Drills & Quick Mix.`,
+                  time:
+                    lang === 'vi'
+                      ? `Từ ${genaiRange.minQ}–${genaiRange.maxQ} câu · ${genaiRange.minM}–${genaiRange.maxM} phút`
+                      : `${genaiRange.minQ}–${genaiRange.maxQ}q · ${genaiRange.minM}–${genaiRange.maxM} mins`,
                   accent: 'bg-stage text-cream-light',
                 },
                 {
@@ -591,9 +710,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   title: 'AI – IT Specialist (ITS-307)',
                   desc:
                     lang === 'vi'
-                      ? 'Ngân hàng 44 câu ITS-307 (6 miền): 2 bộ đề — Đề chuẩn 40 câu & Chuyên đề Leakage/F1/RMSE/Drift/Model Inversion.'
-                      : '44 ITS-307 questions across 6 domains: 40q Full Finals Exam & Leakage/F1/RMSE/Drift/Inversion Drill.',
-                  time: lang === 'vi' ? 'Từ 16–40 câu · 22–50 phút' : '16–40q · 22–50 mins',
+                      ? `Ngân hàng ${itsBankCount} câu ITS-307 (6 miền): ${itsSets.length} bộ đề — Đề chuẩn 40 câu & Chuyên đề Leakage/F1/RMSE/Drift/Model Inversion.`
+                      : `${itsBankCount} ITS-307 questions across 6 domains: ${itsSets.length} curated sets — 40q Full Finals Exam & Leakage/F1/RMSE/Drift/Inversion Drill.`,
+                  time:
+                    lang === 'vi'
+                      ? `Từ ${itsRange.minQ}–${itsRange.maxQ} câu · ${itsRange.minM}–${itsRange.maxM} phút`
+                      : `${itsRange.minQ}–${itsRange.maxQ}q · ${itsRange.minM}–${itsRange.maxM} mins`,
                   accent: 'bg-denim text-cream-light',
                 },
               ]
@@ -602,6 +724,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
               return (
                 <button
                   key={t.id}
+                  type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     setTrack(t.id);
                     setSelectedSetId(t.id === 'ai-its' ? 'its-finals-1' : 'genai-school-1');
@@ -630,7 +754,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   <p className={`text-sm mt-2 leading-relaxed ${selected ? 'text-cream-light/85' : 'text-espresso-muted'}`}>
                     {t.desc}
                   </p>
-                  <div className={`mt-4 inline-flex items-center gap-1.5 text-xs font-bold ${selected ? 'text-mustard' : 'text-terracotta'}`}>
+                  <div className={`mt-4 inline-flex items-center gap-1.5 text-xs font-bold ${selected ? 'text-mustard' : 'text-terracotta-dark'}`}>
                     <Clock className="w-4 h-4" />
                     {t.time}
                   </div>
@@ -643,6 +767,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
           <div className="bg-cream-light rounded-[26px] p-6 sm:p-8 shadow-felt stitched-card space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <button
+                type="button"
+                aria-pressed={mode === 'practice'}
                 onClick={() => setMode('practice')}
                 className={`p-4 rounded-2xl border-2 text-left transition-all ${
                   mode === 'practice'
@@ -651,7 +777,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 }`}
               >
                 <div className="font-bold text-espresso flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-sage" />
+                  <Sparkles className="w-4 h-4 text-sage-dark" />
                   {lang === 'vi' ? 'Chế độ Luyện tập' : 'Practice Mode'}
                 </div>
                 <p className="text-xs text-espresso-muted mt-1 leading-relaxed">
@@ -662,6 +788,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </button>
 
               <button
+                type="button"
+                aria-pressed={mode === 'exam'}
                 onClick={() => setMode('exam')}
                 className={`p-4 rounded-2xl border-2 text-left transition-all ${
                   mode === 'exam'
@@ -670,7 +798,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 }`}
               >
                 <div className="font-bold text-espresso flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-terracotta" />
+                  <Lock className="w-4 h-4 text-terracotta-dark" />
                   {lang === 'vi' ? 'Chế độ Thi thật (Khóa ngôn ngữ)' : 'Exam Simulation (Language Locked)'}
                 </div>
                 <p className="text-xs text-espresso-muted mt-1 leading-relaxed">
@@ -681,7 +809,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </button>
             </div>
 
-            {/* Step 1B: Creative Exam Sets Grid (7 Blueprint Sets · 92 Questions) */}
+            {/* Step 1B: Creative Exam Sets Grid */}
             <div className="space-y-3 pt-2 border-t border-dashed border-espresso/15">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
@@ -702,6 +830,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <button
                       key={es.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => {
                         setSelectedSetId(es.id);
                         setTrack(es.track);
@@ -754,6 +883,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </label>
                 <input
                   id="exam-student-name"
+                  maxLength={120}
                   value={studentName}
                   disabled={Boolean(profile?.locked)}
                   onChange={(e) => setStudentName(e.target.value)}
@@ -767,10 +897,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </label>
                 <input
                   id="exam-student-class"
+                  maxLength={50}
                   value={className}
                   disabled={Boolean(profile?.locked && profile?.className)}
                   onChange={(e) => setClassName(e.target.value)}
-                  placeholder="VD: 11A1"
+                  placeholder={lang === 'vi' ? 'VD: 11A1' : 'e.g. 11A1'}
                   className="w-full px-4 py-2.5 rounded-xl bg-cream/70 border border-cream-edge text-sm focus:outline-none focus:ring-2 focus:ring-stage disabled:bg-cream-warm disabled:text-espresso-muted disabled:cursor-not-allowed"
                 />
               </div>
@@ -780,6 +911,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </label>
                 <input
                   id="exam-student-school"
+                  maxLength={200}
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
                   placeholder={lang === 'vi' ? 'VD: THPT ...' : 'e.g. ... High School'}
@@ -801,7 +933,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </div>
               <button
                 onClick={startExam}
-                className="felt-btn inline-flex items-center gap-2.5 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+                className="felt-btn inline-flex items-center gap-2.5 px-8 py-4 bg-terracotta-dark hover:bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
               >
                 <WoodenButton size={19} color="#E5A931" threadColor="#2B231D" />
                 {mode === 'exam'
@@ -838,13 +970,17 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <div className="rounded-2xl bg-cream/80 border border-dashed border-cream-edge p-4 space-y-1.5">
                 <div className="font-extrabold text-stage">Gen AI Foundations (V1 &amp; V2)</div>
                 <p className="text-espresso-muted leading-relaxed">
-                  4 miền: Mô hình LLM/Diffusion &amp; Data Cutoff · Basic Prompting · Prompt Refinement lặp · Đạo đức, bản quyền, PII &amp; AI đa phương thức.
+                  {lang === 'vi'
+                    ? '4 miền: Mô hình LLM/Diffusion & Data Cutoff · Basic Prompting · Prompt Refinement lặp · Đạo đức, bản quyền, PII & AI đa phương thức.'
+                    : '4 domains: LLM/Diffusion models & Data Cutoff · Basic Prompting · Iterative Prompt Refinement · Ethics, copyright, PII & multimodal AI.'}
                 </p>
               </div>
               <div className="rounded-2xl bg-cream/80 border border-dashed border-cream-edge p-4 space-y-1.5">
                 <div className="font-extrabold text-stage">AI – IT Specialist (ITS-307)</div>
                 <p className="text-espresso-muted leading-relaxed">
-                  6 miền mới 2026: Phân tích khả thi · Thu thập/biến đổi dữ liệu · Feature Engineering · Mô hình/NLP · Confusion Matrix · CI/CD &amp; Drift.
+                  {lang === 'vi'
+                    ? '6 miền mới 2026: Phân tích khả thi · Thu thập/biến đổi dữ liệu · Feature Engineering · Mô hình/NLP · Confusion Matrix · CI/CD & Drift.'
+                    : '6 domains (2026): Feasibility analysis · Data collection & transformation · Feature Engineering · Models/NLP · Confusion Matrix · CI/CD & Drift.'}
                 </p>
               </div>
               <a
@@ -858,31 +994,57 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   <ExternalLink className="w-3.5 h-3.5" />
                 </div>
                 <p className="text-cream-light/85 leading-relaxed">
-                  Trang tài liệu &amp; đề tham khảo chính thức của BTC Viettel × IIG Việt Nam.
+                  {lang === 'vi'
+                    ? 'Trang tài liệu & đề tham khảo chính thức của BTC Viettel × IIG Việt Nam.'
+                    : 'Official study guides & sample exams from organizers Viettel × IIG Vietnam.'}
                 </p>
               </a>
             </div>
           </div>
+
+          {savedAttemptNotice && (
+            <div
+              role="status"
+              className="rounded-2xl bg-mustard-soft border-2 border-dashed border-mustard p-4 text-xs sm:text-sm text-espresso font-semibold flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-mustard-ink shrink-0 mt-0.5" />
+                <span>{savedAttemptNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSavedAttemptNotice(null)}
+                aria-label={lang === 'vi' ? 'Đóng thông báo' : 'Dismiss notice'}
+                className="p-1 rounded-lg hover:bg-mustard/40 text-espresso shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           {/* Recorded Results Leaderboard */}
           {attempts.length > 0 && (
             <div className="bg-cream-light rounded-[26px] p-6 sm:p-7 shadow-felt stitched-card space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-xl text-espresso flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-mustard" />
+                  <Trophy className="w-5 h-5 text-mustard-ink" />
                   {lang === 'vi' ? 'Kết quả thi thử đã ghi nhận' : 'Recorded Mock Exam Results'}
                 </h2>
-                <span className="text-xs font-bold text-espresso-muted">{attempts.length} lượt</span>
+                <span className="text-xs font-bold text-espresso-muted">
+                  {lang === 'vi'
+                    ? `${attempts.length} lượt`
+                    : `${attempts.length} ${attempts.length === 1 ? 'attempt' : 'attempts'}`}
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[520px]">
                   <thead>
                     <tr className="border-b-2 border-dashed border-espresso/15 text-[11px] uppercase text-espresso-muted">
-                      <th className="py-2 pr-3">Thí sinh</th>
-                      <th className="py-2 px-3">Khóa / Lớp</th>
-                      <th className="py-2 px-3">Đề thi</th>
-                      <th className="py-2 px-3">Điểm</th>
-                      <th className="py-2 px-3 text-right">Trạng thái</th>
+                      <th className="py-2 pr-3">{lang === 'vi' ? 'Thí sinh' : 'Student'}</th>
+                      <th className="py-2 px-3">{lang === 'vi' ? 'Khóa / Lớp' : 'Cohort / Class'}</th>
+                      <th className="py-2 px-3">{lang === 'vi' ? 'Đề thi' : 'Exam'}</th>
+                      <th className="py-2 px-3">{lang === 'vi' ? 'Điểm' : 'Score'}</th>
+                      <th className="py-2 px-3 text-right">{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
                       <th className="py-2 pl-3 text-right">{lang === 'vi' ? 'Phân tích' : 'Review'}</th>
                     </tr>
                   </thead>
@@ -894,21 +1056,23 @@ export const ExamView: React.FC<ExamViewProps> = ({
                           {a.cohort ? `${a.cohort} · ` : ''}{a.className}
                         </td>
                         <td className="py-2.5 px-3 uppercase font-bold text-stage text-xs">
-                          {a.track} · {a.totalQuestions} câu
+                          {a.track} · {a.totalQuestions} {lang === 'vi' ? 'câu' : 'q'}
                         </td>
                         <td className="py-2.5 px-3 font-mono font-extrabold text-espresso">{a.scoreOutOf1000}/1000</td>
                         <td className="py-2.5 px-3 text-right">
                           {a.disqualified ? (
-                            <span className="px-2 py-0.5 rounded-full bg-terracotta text-cream-light text-[10px] font-extrabold">
-                              BỊ HỦY ({a.violations ?? 2}/2)
+                            <span className="px-2 py-0.5 rounded-full bg-terracotta-dark text-cream-light text-[10px] font-extrabold">
+                              {lang === 'vi'
+                                ? `BỊ HỦY (${a.violations ?? 2}/2)`
+                                : `CANCELLED (${a.violations ?? 2}/2)`}
                             </span>
                           ) : a.passed ? (
                             <span className="px-2 py-0.5 rounded-full bg-sage-soft text-sage-dark text-[10px] font-extrabold">
-                              ĐẠT ≥700
+                              {lang === 'vi' ? 'ĐẠT ≥700' : 'PASS ≥700'}
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full bg-mustard-soft text-espresso text-[10px] font-bold">
-                              Chưa đạt
+                              {lang === 'vi' ? 'Chưa đạt' : 'Below 700'}
                             </span>
                           )}
                         </td>
@@ -936,12 +1100,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   // ==================== RESULT VIEW ====================
   if (phase === 'result' && attempt) {
-    const analyzed = questions.map((q, idx) => ({
-      q,
-      idx,
-      userAnswer: attempt.answers[q.id],
-      analysis: analyzeQuestionMistake(q, attempt.answers[q.id]),
-    }));
+    const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
+    const analyzed = questions.map((q, idx) => {
+      const userAnswer = attempt.answers?.[q.id];
+      return {
+        q,
+        idx,
+        userAnswer,
+        analysis: analyzeQuestionMistake(q, userAnswer),
+      };
+    });
     const mistakeItems = analyzed.filter((item) => item.analysis.status !== 'correct');
     const wrongCount = analyzed.filter((item) => item.analysis.status === 'wrong').length;
     const partialCount = analyzed.filter((item) => item.analysis.status === 'partial').length;
@@ -951,7 +1119,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     const baseDate = new Date(attempt.completedAt);
     const fmtOffset = (days: number) => {
       const d = new Date(baseDate.getTime() + days * 86400000);
-      return d.toLocaleDateString('vi-VN');
+      return d.toLocaleDateString(locale);
     };
     const reviewSchedule = `${fmtOffset(1)} · ${fmtOffset(3)} · ${fmtOffset(7)}`;
 
@@ -972,7 +1140,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
         return ids
           .map((id) => {
             const opt = q.options?.find((o) => o.id === id);
-            return opt ? clip(opt.text[lang].replace(/\*\*|\*/g, ''), 42) : id;
+            return opt ? clip(stripRichText(opt.text[lang]), 42) : id;
           })
           .join(' · ');
       }
@@ -994,7 +1162,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
           .map((p, i) => {
             const chosenId = showCorrect ? p.id : ans?.matchMap?.[p.id];
             const chosenPair = chosenId ? pairs.find((x) => x.id === chosenId) : null;
-            return `${i + 1}→${chosenPair ? clip(chosenPair.target[lang], 24) : '—'}`;
+            return `${i + 1}→${chosenPair ? clip(stripRichText(chosenPair.target[lang]), 24) : '—'}`;
           })
           .join(' ; ');
       }
@@ -1020,32 +1188,59 @@ export const ExamView: React.FC<ExamViewProps> = ({
           const dom = DOMAINS.find((d) => d.id === q.domainId);
           return {
             index: i + 1,
-            questionId: `${q.id} (Câu ${idx + 1})`,
+            questionId: `${q.id} (${lang === 'vi' ? 'Câu' : 'Q'} ${idx + 1})`,
             domain: dom ? dom.shortTitle[lang] : q.domainId,
             type: QUESTION_TYPE_LABEL[q.type][lang],
-            prompt: q.prompt[lang],
+            prompt: stripRichText(q.prompt[lang]),
             status:
               analysis.status === 'unanswered'
-                ? 'Bỏ trống'
+                ? lang === 'vi'
+                  ? 'Bỏ trống'
+                  : 'Unanswered'
                 : analysis.status === 'partial'
-                  ? `Đúng một phần (${Math.round(analysis.earned * 100)}%)`
-                  : 'Sai',
+                  ? lang === 'vi'
+                    ? `Đúng một phần (${Math.round(analysis.earned * 100)}%)`
+                    : `Partial (${Math.round(analysis.earned * 100)}%)`
+                  : lang === 'vi'
+                    ? 'Sai'
+                    : 'Wrong',
             yourAnswer: summarizeAnswer(q, userAnswer, false),
             correctAnswer: summarizeAnswer(q, userAnswer, true),
-            trap: q.trapType?.[lang] || '',
-            concept: q.concept?.[lang] || '',
-            nextCue: q.nextCue?.[lang] || '',
+            trap: q.trapType ? stripRichText(q.trapType[lang]) : '',
+            concept: q.concept ? stripRichText(q.concept[lang]) : '',
+            nextCue: q.nextCue ? stripRichText(q.nextCue[lang]) : '',
             reviewSchedule,
           };
-        })
+        }),
+        lang
       );
     };
 
     return (
       <section className="felt-surface-cream min-h-[calc(100vh-72px)] py-10 lg:py-14">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          {savedAttemptNotice && (
+            <div
+              role="status"
+              className="rounded-2xl bg-mustard-soft border-2 border-dashed border-mustard p-4 text-xs sm:text-sm text-espresso font-semibold flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-mustard-ink shrink-0 mt-0.5" />
+                <span>{savedAttemptNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSavedAttemptNotice(null)}
+                aria-label={lang === 'vi' ? 'Đóng thông báo' : 'Dismiss notice'}
+                className="p-1 rounded-lg hover:bg-mustard/40 text-espresso shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Score Hero */}
-          <div className={`relative rounded-[28px] p-6 sm:p-10 shadow-felt-deep stitched-card-light ${attempt.passed ? 'bg-stage text-cream-light' : 'bg-terracotta text-cream-light'}`}>
+          <div className={`relative rounded-[28px] p-6 sm:p-10 shadow-felt-deep stitched-card-light ${attempt.passed ? 'bg-stage text-cream-light' : 'bg-terracotta-dark text-cream-light'}`}>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
               <div className="md:col-span-8 space-y-3">
                 <StitchedBadge
@@ -1088,6 +1283,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     onClick={() => {
                       setPhase('lobby');
                       setAttempt(null);
+                      setSavedAttemptNotice(null);
                     }}
                     className="felt-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cream-light text-espresso font-bold text-sm shadow-felt-btn-cream"
                   >
@@ -1106,7 +1302,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <div className="md:col-span-4 flex justify-center">
                 <img
                   src={attempt.passed ? './images/prize-trophy.jpg' : './images/ai-robot-puppet.jpg'}
-                  alt="Kết quả thi thử"
+                  alt={
+                    lang === 'vi'
+                      ? attempt.passed
+                        ? 'Cúp chiến thắng bài thi thử'
+                        : 'LAI Robot động viên ôn tập thêm'
+                      : attempt.passed
+                        ? 'Mock exam winner trophy'
+                        : 'LAI Robot encouraging more practice'
+                  }
                   className="w-40 h-40 rounded-3xl object-cover puppet-spot-frame border-4 border-cream-light shadow-felt"
                 />
               </div>
@@ -1136,10 +1340,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 <div className="relative z-10 flex flex-col items-center space-y-3">
                   <img
                     src="./images/certificate-owl.jpg"
-                    alt="Con dấu cú nỉ"
+                    alt={lang === 'vi' ? 'Con dấu cú nỉ' : 'Felt owl seal'}
                     className="w-20 h-20 rounded-full object-cover border-4 border-mustard shadow-felt-sm"
                   />
-                  <div className="text-xs font-bold uppercase tracking-[0.2em] text-terracotta">
+                  <div className="text-xs font-bold uppercase tracking-[0.2em] text-terracotta-dark">
                     AI or Behind 2026–2027 · {lang === 'vi' ? 'Chứng nhận luyện tập thử' : 'Mock Practice Certificate'}
                   </div>
                   <h3 className="font-display font-bold text-3xl sm:text-4xl text-stage">
@@ -1151,14 +1355,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       : `Class ${attempt.className} · ${attempt.schoolName} successfully passed the mock `}
                     <strong>{attempt.track === 'genai' ? 'Generative AI Foundations' : 'AI – IT Specialist (ITS-307)'}</strong>
                     {lang === 'vi' ? ` với số điểm ` : ` with a score of `}
-                    <strong className="text-terracotta">{attempt.scoreOutOf1000}/1000</strong>.
+                    <strong className="text-terracotta-dark">{attempt.scoreOutOf1000}/1000</strong>.
                   </p>
-                  <div className="pt-2 flex items-center gap-4 text-xs text-espresso-light">
+                  <div className="pt-2 flex items-center gap-4 text-xs text-espresso-muted">
                     <span>ID: {attempt.id}</span>
                     <span>·</span>
-                    <span>{new Date(attempt.completedAt).toLocaleDateString('vi-VN')}</span>
+                    <span>{new Date(attempt.completedAt).toLocaleDateString(locale)}</span>
                   </div>
-                  <div className="text-[10px] text-espresso-light/80 italic pt-1">
+                  <div className="text-[10px] text-espresso-muted italic pt-1">
                     {lang === 'vi'
                       ? '* Lưu ý: Đây là giấy chứng nhận mô phỏng luyện tập tại trường, không thay thế chứng chỉ quốc tế Pearson – Certiport chính thức.'
                       : '* Note: Practice preview only; does not replace official Pearson–Certiport international certification.'}
@@ -1238,7 +1442,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </div>
               </div>
               <div className="rounded-2xl bg-mustard-soft border border-mustard/40 p-3.5 text-center">
-                <div className="font-display font-bold text-2xl text-mustard-dark tabular-nums">
+                <div className="font-display font-bold text-2xl text-mustard-ink tabular-nums">
                   {partialCount}
                 </div>
                 <div className="text-[11px] font-bold text-espresso-muted">
@@ -1275,7 +1479,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-terracotta-soft border border-terracotta/40 text-terracotta-dark text-xs font-bold"
                     >
                       <span>{trap}</span>
-                      <span className="px-1.5 py-0.2 rounded-full bg-terracotta text-cream-light text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded-full bg-terracotta-dark text-cream-light text-[10px]">
                         ×{cnt}
                       </span>
                     </span>
@@ -1295,6 +1499,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 {(['wrong', 'all'] as const).map((f) => (
                   <button
                     key={f}
+                    type="button"
+                    aria-pressed={reviewFilter === f}
                     onClick={() => setReviewFilter(f)}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-bold ${
                       reviewFilter === f ? 'bg-stage text-cream-light' : 'text-espresso-muted'
@@ -1338,9 +1544,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     >
                       <div className="flex items-start gap-3">
                         {full ? (
-                          <CheckCircle2 className="w-5 h-5 text-sage shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-5 h-5 text-sage-dark shrink-0 mt-0.5" />
                         ) : (
-                          <XCircle className={`w-5 h-5 shrink-0 mt-0.5 ${partial ? 'text-mustard-dark' : 'text-terracotta'}`} />
+                          <XCircle className={`w-5 h-5 shrink-0 mt-0.5 ${partial ? 'text-mustard-ink' : 'text-terracotta-dark'}`} />
                         )}
                         <div className="space-y-3 flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
@@ -1361,10 +1567,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             <span
                               className={`px-2 py-0.5 rounded-full font-extrabold ${
                                 full
-                                  ? 'bg-sage text-cream-light'
+                                  ? 'bg-sage-dark text-cream-light'
                                   : partial
                                   ? 'bg-mustard text-espresso'
-                                  : 'bg-terracotta text-cream-light'
+                                  : 'bg-terracotta-dark text-cream-light'
                               }`}
                             >
                               {analysis.status === 'unanswered'
@@ -1421,7 +1627,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span className="font-semibold flex-1">{renderRichText(opt.text[lang])}</span>
                                       {isWrongPick && (
-                                        <span className="px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold">
+                                        <span className="px-1.5 py-0.5 rounded bg-terracotta-dark text-cream-light text-[10px] font-extrabold">
                                           {lang === 'vi' ? 'Chọn sai' : 'Wrong pick'}
                                         </span>
                                       )}
@@ -1431,13 +1637,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                         </span>
                                       )}
                                       {isCorrect && isPicked && (
-                                        <span className="px-1.5 py-0.5 rounded bg-sage text-cream-light text-[10px] font-extrabold">
+                                        <span className="px-1.5 py-0.5 rounded bg-sage-dark text-cream-light text-[10px] font-extrabold">
                                           {lang === 'vi' ? 'Đúng' : 'Right'}
                                         </span>
                                       )}
                                     </div>
                                     {rationale && (
-                                      <div className="mt-1 text-[11px] opacity-90 italic">→ {rationale}</div>
+                                      <div className="mt-1 text-[11px] opacity-90 italic">
+                                        → {renderRichText(rationale)}
+                                      </div>
                                     )}
                                   </div>
                                 );
@@ -1445,12 +1653,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             </div>
                           )}
 
-                          {/* Per-row diff for Yes/No */}
+                          {/* Per-row diff for True/False */}
                           {q.type === 'true_false' && q.statements && (
                             <div className="space-y-1.5">
                               {q.statements.map((s, i) => {
                                 const picked = userAnswer?.trueFalseMap?.[s.id];
                                 const ok = picked === s.correct;
+                                const trueLabel = lang === 'vi' ? 'Đúng' : 'True';
+                                const falseLabel = lang === 'vi' ? 'Sai' : 'False';
                                 return (
                                   <div
                                     key={s.id}
@@ -1459,13 +1669,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                     }`}
                                   >
                                     <span className="font-medium text-espresso flex-1">
-                                      {i + 1}. {s.text[lang]}
+                                      {i + 1}. {renderRichText(s.text[lang])}
                                     </span>
                                     <span className="text-[11px] font-extrabold whitespace-nowrap">
                                       {lang === 'vi' ? 'Bạn:' : 'You:'}{' '}
-                                      {typeof picked === 'boolean' ? (picked ? 'Yes' : 'No') : '—'} ·{' '}
+                                      {typeof picked === 'boolean' ? (picked ? trueLabel : falseLabel) : '—'} ·{' '}
                                       <span className="text-sage-dark">
-                                        {lang === 'vi' ? 'Đúng:' : 'Key:'} {s.correct ? 'Yes' : 'No'}
+                                        {lang === 'vi' ? 'Đúng:' : 'Key:'} {s.correct ? trueLabel : falseLabel}
                                       </span>
                                     </span>
                                   </div>
@@ -1489,17 +1699,21 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                     }`}
                                   >
                                     <div className="font-extrabold text-espresso">
-                                      {p.prompt[lang]} {ok ? '✓' : '✗'}
+                                      {renderRichText(p.prompt[lang])} {ok ? '✓' : '✗'}
                                     </div>
                                     {!ok && (
                                       <div className="text-terracotta-dark">
                                         {lang === 'vi' ? 'Bạn ghép: ' : 'You matched: '}
-                                        {chosenPair ? chosenPair.target[lang] : lang === 'vi' ? '(Chưa ghép)' : '(Blank)'}
+                                        {chosenPair
+                                          ? renderRichText(chosenPair.target[lang])
+                                          : lang === 'vi'
+                                            ? '(Chưa ghép)'
+                                            : '(Blank)'}
                                       </div>
                                     )}
                                     <div className="text-sage-dark font-semibold">
                                       {lang === 'vi' ? 'Đúng: ' : 'Correct: '}
-                                      {p.target[lang]}
+                                      {renderRichText(p.target[lang])}
                                     </div>
                                   </div>
                                 );
@@ -1511,8 +1725,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                           {q.type === 'order' && q.orderedSteps && (
                             <div className="space-y-1.5">
                               {q.orderedSteps.map((step, correctIdx) => {
-                                const userIdx = (userAnswer?.orderedIds ?? []).indexOf(step.id);
-                                const ok = userIdx === correctIdx;
+                                const touched = Boolean(userAnswer?.touched);
+                                const userIdx = touched ? (userAnswer?.orderedIds ?? []).indexOf(step.id) : -1;
+                                const ok = touched && userIdx === correctIdx;
                                 return (
                                   <div
                                     key={step.id}
@@ -1522,10 +1737,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                   >
                                     <span className="font-medium text-espresso flex-1">
                                       <strong className="font-mono text-sage-dark mr-1.5">#{correctIdx + 1}</strong>
-                                      {step.text[lang]}
+                                      {renderRichText(step.text[lang])}
                                     </span>
                                     {!ok && (
-                                      <span className="px-2 py-0.5 rounded bg-terracotta text-cream-light text-[10px] font-extrabold whitespace-nowrap">
+                                      <span className="px-2 py-0.5 rounded bg-terracotta-dark text-cream-light text-[10px] font-extrabold whitespace-nowrap">
                                         {userIdx >= 0
                                           ? lang === 'vi'
                                             ? `Bạn đặt #${userIdx + 1}`
@@ -1543,7 +1758,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
                           <p className="text-xs sm:text-sm text-espresso-muted bg-cream-light/85 rounded-xl p-3 border border-dashed border-espresso/15 leading-relaxed">
                             <strong className="text-stage">{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
-                            {q.explanation[lang]}
+                            {renderRichText(q.explanation[lang])}
                           </p>
 
                           {(q.concept || q.nextCue) && (
@@ -1555,18 +1770,18 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                     <strong className="text-stage block text-[10px] uppercase">
                                       {lang === 'vi' ? 'Khái niệm cần nhớ' : 'Key Concept'}
                                     </strong>
-                                    <span className="text-espresso font-medium">{q.concept[lang]}</span>
+                                    <span className="text-espresso font-medium">{renderRichText(q.concept[lang])}</span>
                                   </div>
                                 </div>
                               )}
                               {q.nextCue && (
                                 <div className="rounded-xl bg-mustard-soft/75 border border-mustard/60 p-2.5 flex items-start gap-2">
-                                  <Lightbulb className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+                                  <Lightbulb className="w-4 h-4 text-terracotta-dark shrink-0 mt-0.5" />
                                   <div>
                                     <strong className="text-terracotta-dark block text-[10px] uppercase">
                                       {lang === 'vi' ? 'Dấu hiệu nhận diện lần sau' : 'Next-Time Cue'}
                                     </strong>
-                                    <span className="text-espresso font-medium">{q.nextCue[lang]}</span>
+                                    <span className="text-espresso font-medium">{renderRichText(q.nextCue[lang])}</span>
                                   </div>
                                 </div>
                               )}
@@ -1599,34 +1814,38 @@ export const ExamView: React.FC<ExamViewProps> = ({
       {/* Strike 1 Warning Overlay Modal */}
       {warningReason && (
         <div
+          ref={warningDialogRef}
           className="fixed inset-0 z-[70] bg-stage-deep/90 backdrop-blur-sm flex items-center justify-center p-4"
           role="alertdialog"
           aria-modal="true"
+          aria-labelledby={warningTitleId}
+          aria-describedby={warningDescId}
         >
           <div className="max-w-md w-full rounded-[28px] bg-cream-light p-6 sm:p-8 shadow-felt-deep border-4 border-terracotta text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-terracotta text-cream-light flex items-center justify-center shadow-felt-sm">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-terracotta-dark text-cream-light flex items-center justify-center shadow-felt-sm">
               <ShieldAlert className="w-8 h-8" />
             </div>
             <div className="inline-block px-3 py-1 rounded-full bg-mustard text-espresso text-xs font-extrabold uppercase">
               {sessionLang === 'vi' ? 'CẢNH CÁO LẦN 1 / 2' : 'WARNING 1 / 2'}
             </div>
-            <h2 className="font-display font-bold text-2xl text-espresso">
+            <h2 id={warningTitleId} className="font-display font-bold text-2xl text-espresso">
               {sessionLang === 'vi' ? 'Phát hiện rời phòng thi!' : 'Exam Violation Detected!'}
             </h2>
-            <p className="text-sm text-espresso-muted leading-relaxed">
+            <p id={warningDescId} className="text-sm text-espresso-muted leading-relaxed">
               <strong className="text-terracotta-dark">{warningReason}.</strong>{' '}
               {sessionLang === 'vi'
                 ? 'Nếu vi phạm thêm 1 lần nữa (chuyển tab, thu nhỏ cửa sổ hoặc thoát toàn màn hình), bài thi sẽ TỰ ĐỘNG BỊ HỦY và ghi 0/1000 điểm!'
                 : 'One more violation (tab switch, blur, or exiting fullscreen) will AUTOMATICALLY CANCEL your exam with 0/1000!'}
             </p>
             <button
+              ref={warningAckBtnRef}
               type="button"
               onClick={() => {
                 setWarningReason(null);
                 lastViolationRef.current = Date.now() + 900;
                 enterFullscreenSafe();
               }}
-              className="felt-btn w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 bg-terracotta text-cream-light font-extrabold text-sm"
+              className="felt-btn w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 bg-terracotta-dark hover:bg-terracotta text-cream-light font-extrabold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage"
             >
               <ShieldCheck className="w-4 h-4" />
               {sessionLang === 'vi'
@@ -1637,7 +1856,33 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Unanswered Submit Confirm Modal (replaces native window.confirm to prevent false proctoring blur strikes) */}
+      <ConfirmModal
+        open={confirmSubmitOpen}
+        title={
+          activeLang === 'vi'
+            ? 'Nộp bài khi chưa trả lời hết?'
+            : 'Submit with unanswered questions?'
+        }
+        description={
+          activeLang === 'vi'
+            ? `Bạn còn ${unansweredRunningCount} câu chưa trả lời. Vẫn muốn nộp bài và chấm điểm ngay?`
+            : `You still have ${unansweredRunningCount} unanswered question(s). Submit and grade anyway?`
+        }
+        confirmLabel={activeLang === 'vi' ? 'Vẫn nộp bài' : 'Submit anyway'}
+        cancelLabel={activeLang === 'vi' ? 'Quay lại làm tiếp' : 'Keep answering'}
+        danger
+        onConfirm={() => {
+          setConfirmSubmitOpen(false);
+          finishExam();
+        }}
+        onCancel={() => setConfirmSubmitOpen(false)}
+      />
+
+      <div
+        ref={examContentRef}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+      >
         {/* Main Question Card */}
         <div className="lg:col-span-8 space-y-5">
           {/* Exam Top Bar */}
@@ -1655,8 +1900,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
                       violations > 0
-                        ? 'bg-terracotta text-cream-light'
-                        : 'bg-sage text-cream-light'
+                        ? 'bg-terracotta-dark text-cream-light'
+                        : 'bg-sage-dark text-cream-light'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
@@ -1668,7 +1913,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <div className="flex items-center gap-3">
               <div
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-bold tabular-nums ${
-                  mode === 'exam' && secondsLeft < 180 ? 'bg-terracotta text-cream-light animate-pulse' : 'bg-stage-deep text-mustard'
+                  mode === 'exam' && secondsLeft < 180 ? 'bg-terracotta-dark text-cream-light animate-pulse' : 'bg-stage-deep text-mustard'
                 }`}
               >
                 <Clock className="w-4 h-4" />
@@ -1676,6 +1921,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </div>
               <button
                 type="button"
+                aria-pressed={Boolean(currentAnswer.flagged)}
                 onClick={() => updateCurrentAnswer({ flagged: !currentAnswer.flagged })}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-colors ${
                   currentAnswer.flagged
@@ -1719,6 +1965,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={chosen}
                       onClick={() => updateCurrentAnswer({ selectedIds: [opt.id] })}
                       className={`felt-option-card w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
                         chosen
@@ -1728,7 +1975,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     >
                       <span
                         className={`w-7 h-7 rounded-full font-bold text-xs flex items-center justify-center shrink-0 uppercase ${
-                          chosen ? 'bg-terracotta text-cream-light' : 'bg-cream-warm text-espresso-muted'
+                          chosen ? 'bg-terracotta-dark text-cream-light' : 'bg-cream-warm text-espresso-muted'
                         }`}
                       >
                         {displayLetter}
@@ -1759,9 +2006,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       <span
                         className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] ${
                           over
-                            ? 'bg-terracotta text-cream-light'
+                            ? 'bg-terracotta-dark text-cream-light'
                             : selCount === need
-                            ? 'bg-sage text-cream-light'
+                            ? 'bg-sage-dark text-cream-light'
                             : 'bg-cream-warm text-espresso-muted'
                         }`}
                       >
@@ -1777,6 +2024,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={chosen}
                       onClick={() => {
                         const next = chosen ? selected.filter((i) => i !== opt.id) : [...selected, opt.id];
                         updateCurrentAnswer({ selectedIds: next });
@@ -1790,7 +2038,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       <span
                         className={`w-7 h-7 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 border-2 ${
                           chosen
-                            ? 'bg-sage border-sage text-cream-light'
+                            ? 'bg-sage-dark border-sage-dark text-cream-light'
                             : 'bg-cream-light border-espresso/25 text-transparent'
                         }`}
                       >
@@ -1816,7 +2064,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       className="rounded-2xl p-4 bg-cream/50 border border-cream-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <span className="text-sm sm:text-[15px] text-espresso font-medium leading-snug flex-1">
-                        {stmt.text[activeLang]}
+                        {renderRichText(stmt.text[activeLang])}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {([true, false] as const).map((flag) => {
@@ -1825,6 +2073,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             <button
                               key={String(flag)}
                               type="button"
+                              aria-pressed={active}
                               onClick={() =>
                                 updateCurrentAnswer({
                                   trueFalseMap: { ...(currentAnswer.trueFalseMap ?? {}), [stmt.id]: flag },
@@ -1833,8 +2082,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
                               className={`px-4 py-2 rounded-xl text-xs font-bold border-2 transition-all ${
                                 active
                                   ? flag
-                                    ? 'bg-sage border-sage text-cream-light shadow-felt-sm'
-                                    : 'bg-terracotta border-terracotta text-cream-light shadow-felt-sm'
+                                    ? 'bg-sage-dark border-sage-dark text-cream-light shadow-felt-sm'
+                                    : 'bg-terracotta-dark border-terracotta-dark text-cream-light shadow-felt-sm'
                                   : 'bg-cream-light border-cream-edge text-espresso-muted hover:bg-cream-warm'
                               }`}
                             >
@@ -1883,6 +2132,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                             index={index}
                             total={currentAnswer.orderedIds!.length}
                             label={step.text[activeLang]}
+                            lang={activeLang}
                             onMove={(dir) => moveOrderStep(index, dir)}
                           />
                         );
@@ -1896,7 +2146,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             {/* === 5. MATCHING (Tap-to-pair accessible UI) === */}
             {currentQuestion.type === 'match' && currentQuestion.matchPairs && (
               <div className="space-y-4">
-                <p className="text-xs font-hand font-bold text-terracotta">
+                <p className="text-xs font-hand font-bold text-terracotta-dark">
                   {activeLang === 'vi'
                     ? 'Bước 1: Chạm một thuật ngữ bên trái · Bước 2: Chạm mô tả tương ứng bên phải để ghép đôi.'
                     : 'Step 1: Tap a term on the left · Step 2: Tap its matching description on the right.'}
@@ -1909,11 +2159,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       const assignedObj = currentQuestion.matchPairs?.find((p) => p.id === assignedTargetId);
                       const isActive = selectedMatchPrompt === pair.id;
                       return (
-                        <button
+                        <div
                           key={pair.id}
-                          type="button"
-                          onClick={() => setSelectedMatchPrompt(isActive ? null : pair.id)}
-                          className={`w-full text-left p-3.5 rounded-2xl border-2 transition-all ${
+                          className={`relative rounded-2xl border-2 transition-all ${
                             isActive
                               ? 'bg-mustard-soft border-mustard shadow-felt-sm -translate-y-0.5'
                               : assignedTargetId
@@ -1921,22 +2169,50 @@ export const ExamView: React.FC<ExamViewProps> = ({
                               : 'bg-cream/50 border-cream-edge hover:bg-cream'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-sm text-espresso">
-                              {idx + 1}. {pair.prompt[activeLang]}
-                            </span>
-                            {assignedTargetId && (
-                              <span className="px-2 py-0.5 rounded-full bg-sage text-cream-light text-[10px] font-bold">
-                                ✓
+                          <button
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => setSelectedMatchPrompt(isActive ? null : pair.id)}
+                            className={`w-full text-left p-3.5 ${assignedTargetId ? 'pr-12' : ''} rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-sm text-espresso">
+                                {idx + 1}. {renderRichText(pair.prompt[activeLang])}
                               </span>
-                            )}
-                          </div>
-                          {assignedObj && (
-                            <div className="text-xs text-espresso-muted mt-1.5 pt-1.5 border-t border-dashed border-sage/35">
-                              → {assignedObj.target[activeLang]}
+                              {assignedTargetId && (
+                                <span className="px-2 py-0.5 rounded-full bg-sage-dark text-cream-light text-[10px] font-bold shrink-0">
+                                  ✓
+                                </span>
+                              )}
                             </div>
+                            {assignedObj && (
+                              <div className="text-xs text-espresso-muted mt-1.5 pt-1.5 border-t border-dashed border-sage/35">
+                                → {renderRichText(assignedObj.target[activeLang])}
+                              </div>
+                            )}
+                          </button>
+                          {assignedTargetId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextMap = { ...(currentAnswer.matchMap ?? {}) };
+                                delete nextMap[pair.id];
+                                updateCurrentAnswer({ matchMap: nextMap });
+                                if (selectedMatchPrompt === pair.id) {
+                                  setSelectedMatchPrompt(null);
+                                }
+                              }}
+                              aria-label={
+                                activeLang === 'vi'
+                                  ? `Bỏ ghép mục ${idx + 1}`
+                                  : `Unpair item ${idx + 1}`
+                              }
+                              className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center bg-cream-light border border-cream-edge text-espresso-muted hover:text-terracotta-dark hover:border-terracotta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -1951,6 +2227,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                         <button
                           key={targetItem.id}
                           type="button"
+                          aria-pressed={Boolean(usedByKey)}
                           onClick={() => {
                             const activePromptId =
                               selectedMatchPrompt ??
@@ -1973,7 +2250,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                               : 'bg-cream-light border-cream-edge text-espresso hover:bg-cream'
                           }`}
                         >
-                          {targetItem.target[activeLang]}
+                          {renderRichText(targetItem.target[activeLang])}
                         </button>
                       );
                     })}
@@ -1992,6 +2269,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={chosen}
                       onClick={() => updateCurrentAnswer({ selectedIds: [opt.id] })}
                       className={`p-3.5 rounded-2xl border-2 text-left transition-all space-y-2.5 ${
                         chosen
@@ -2003,13 +2281,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       <div className="flex items-center gap-2">
                         <span
                           className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center uppercase shrink-0 ${
-                            chosen ? 'bg-terracotta text-cream-light' : 'bg-cream-warm text-espresso-muted'
+                            chosen ? 'bg-terracotta-dark text-cream-light' : 'bg-cream-warm text-espresso-muted'
                           }`}
                         >
                           {displayLetter}
                         </span>
                         <span className="text-xs sm:text-sm font-semibold text-espresso leading-snug">
-                          {opt.text[activeLang]}
+                          {renderRichText(opt.text[activeLang])}
                         </span>
                       </div>
                     </button>
@@ -2024,7 +2302,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowHint((v) => !v)}
-                  className="text-xs font-bold text-stage hover:text-terracotta underline underline-offset-4"
+                  className="text-xs font-bold text-stage hover:text-terracotta-dark underline underline-offset-4"
                 >
                   {showHint
                     ? activeLang === 'vi'
@@ -2036,7 +2314,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </button>
                 {showHint && (
                   <p className="mt-2.5 text-xs sm:text-sm text-espresso-muted bg-sage-soft/75 border border-dashed border-sage/45 rounded-xl p-3.5 leading-relaxed">
-                    {currentQuestion.explanation[activeLang]}
+                    {renderRichText(currentQuestion.explanation[activeLang])}
                   </p>
                 )}
               </div>
@@ -2074,8 +2352,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => finishExam()}
-                  className="felt-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
+                  onClick={requestFinishExam}
+                  className="felt-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-terracotta-dark hover:bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
                 >
                   <Award className="w-4 h-4" />
                   {activeLang === 'vi' ? 'Nộp bài & Chấm điểm' : 'Submit & Grade'}
@@ -2102,10 +2380,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 const done = isQuestionAnswered(q, answers[q.id]);
                 const flagged = answers[q.id]?.flagged;
                 const active = idx === currentIdx;
+                const qAriaLabel =
+                  activeLang === 'vi'
+                    ? `Câu ${idx + 1} (${done ? 'đã trả lời' : 'chưa trả lời'}${flagged ? ', đã đánh dấu' : ''})`
+                    : `Question ${idx + 1} (${done ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''})`;
                 return (
                   <button
                     key={q.id}
                     type="button"
+                    aria-label={qAriaLabel}
+                    aria-current={active ? 'step' : undefined}
                     onClick={() => {
                       setCurrentIdx(idx);
                       setShowHint(false);
@@ -2121,7 +2405,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   >
                     {idx + 1}
                     {flagged && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-mustard border border-espresso" />
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-mustard border border-espresso"
+                      />
                     )}
                   </button>
                 );
@@ -2141,28 +2428,19 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                if (answeredCount < questions.length) {
-                  const ok = window.confirm(
-                    activeLang === 'vi'
-                      ? `Bạn còn ${questions.length - answeredCount} câu chưa trả lời. Vẫn muốn nộp bài ngay?`
-                      : `You still have ${questions.length - answeredCount} unanswered question(s). Submit anyway?`
-                  );
-                  if (!ok) return;
-                }
-                finishExam();
-              }}
-              className="felt-btn w-full py-3 rounded-2xl bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
+              onClick={requestFinishExam}
+              className="felt-btn w-full py-3 rounded-2xl bg-terracotta-dark hover:bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
             >
               {activeLang === 'vi' ? 'Nộp bài ngay' : 'Finish & Submit'}
             </button>
             <button
               type="button"
               onClick={() => {
+                setConfirmSubmitOpen(false);
                 exitFullscreenSafe();
                 setPhase('lobby');
               }}
-              className="w-full py-2 text-xs font-semibold text-espresso-muted hover:text-terracotta"
+              className="w-full py-2 text-xs font-semibold text-espresso-muted hover:text-terracotta-dark"
             >
               {activeLang === 'vi' ? '← Thoát về chọn đề' : '← Back to Lobby'}
             </button>

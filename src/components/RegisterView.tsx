@@ -16,6 +16,7 @@ import {
   type FirebaseUser,
 } from '../lib/firebase';
 import type { Lang, RegistrationRecord, StudentProfile } from '../types';
+import { ConfirmModal } from './ConfirmModal';
 import { FeltStar, StitchedBadge, WoodenButton } from './FeltPrimitives';
 
 interface RegisterViewProps {
@@ -53,6 +54,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [justRegistered, setJustRegistered] = useState(false);
+  const [withdrawConfirmOpen, setWithdrawConfirmOpen] = useState(false);
 
   // Flatten all registered students into a clean individual list
   const registeredStudents = useMemo(() => {
@@ -103,6 +105,9 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
   const handleQuickRegister = async () => {
     setErrorMsg(null);
+    if (loading || submitting) {
+      return;
+    }
     if (!user) {
       onGoogleLogin?.();
       return;
@@ -175,15 +180,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     }
   };
 
-  const handleWithdraw = async () => {
-    if (!myRegistration) return;
-    const ok = window.confirm(
-      lang === 'vi'
-        ? 'Bạn có chắc muốn rút đơn đăng ký và xóa tên khỏi danh sách?'
-        : 'Are you sure you want to withdraw your registration?'
-    );
-    if (!ok) return;
+  const handleWithdraw = () => {
+    if (!myRegistration || submitting || loading) return;
+    setWithdrawConfirmOpen(true);
+  };
 
+  const confirmWithdraw = async () => {
+    if (!myRegistration) return;
     setSubmitting(true);
     try {
       await deleteRegistrationCloud(myRegistration.id);
@@ -201,6 +204,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       );
     } finally {
       setSubmitting(false);
+      setWithdrawConfirmOpen(false);
     }
   };
 
@@ -229,7 +233,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           </div>
           <img
             src="./images/student-team-puppets.jpg"
-            alt="Học sinh búp bê vải nỉ"
+            alt={lang === 'vi' ? 'Học sinh búp bê vải nỉ' : 'Felt puppet student team'}
             className="w-44 h-32 rounded-2xl object-cover border-4 border-cream-light shadow-felt shrink-0"
           />
         </div>
@@ -301,7 +305,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   </div>
                   <div className="text-sm text-espresso-muted mt-1 flex flex-wrap items-center gap-2">
                     <strong className="text-espresso">{profile.displayName}</strong>
-                    <span className="px-2 py-0.5 rounded-lg bg-terracotta text-cream-light text-xs font-extrabold">
+                    <span className="px-2 py-0.5 rounded-lg bg-terracotta-dark text-cream-light text-xs font-extrabold">
                       {profile.cohort} · {profile.className}
                     </span>
                     <span className="font-mono text-xs text-stage font-bold">
@@ -313,7 +317,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  disabled={submitting}
+                  disabled={submitting || loading}
                   onClick={handleWithdraw}
                   className="felt-btn inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-cream-light text-terracotta-dark font-extrabold text-sm"
                 >
@@ -347,7 +351,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   <div>
                     <div className="font-display font-bold text-lg text-espresso flex flex-wrap items-center gap-2">
                       {profile.displayName}
-                      <span className="px-2 py-0.5 rounded-lg bg-terracotta text-cream-light text-xs font-extrabold">
+                      <span className="px-2 py-0.5 rounded-lg bg-terracotta-dark text-cream-light text-xs font-extrabold">
                         {profile.cohort} · {profile.className}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stage text-cream-light text-[10px] font-bold">
@@ -364,11 +368,16 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   <span className="text-xs font-bold text-espresso-muted">
                     {lang === 'vi' ? 'Ngôn ngữ thi:' : 'Exam language:'}
                   </span>
-                  <div className="flex gap-1 bg-cream-warm p-1 rounded-xl">
+                  <div
+                    role="group"
+                    aria-label={lang === 'vi' ? 'Ngôn ngữ thi' : 'Exam language'}
+                    className="flex gap-1 bg-cream-warm p-1 rounded-xl"
+                  >
                     {(['vi', 'en'] as Lang[]).map((code) => (
                       <button
                         key={code}
                         type="button"
+                        aria-pressed={preferredLang === code}
                         onClick={() => setPreferredLang(code)}
                         className={`px-3 py-1 rounded-lg text-xs font-extrabold uppercase ${
                           preferredLang === code
@@ -400,6 +409,12 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     type="tel"
                     inputMode="numeric"
                     value={zaloPhone}
+                    aria-invalid={zaloPhone.trim().length > 0 && !isPhoneValid}
+                    aria-describedby={
+                      zaloPhone.trim().length > 0 && !isPhoneValid
+                        ? 'zalo-phone-hint zalo-phone-error'
+                        : 'zalo-phone-hint'
+                    }
                     onChange={(e) => {
                       setZaloPhone(e.target.value);
                       if (errorMsg) setErrorMsg(null);
@@ -408,13 +423,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border-2 border-cream-edge text-espresso font-semibold text-base focus:outline-none focus:ring-2 focus:ring-terracotta"
                   />
                 </div>
-                <p className="text-[11px] text-espresso-muted">
+                <p id="zalo-phone-hint" className="text-[11px] text-espresso-muted">
                   {lang === 'vi'
                     ? 'Số điện thoại này được giữ kín (chỉ quản trị viên thấy để liên hệ xếp lịch thi qua Zalo).'
                     : 'Kept private — only visible to the admin for Zalo scheduling updates.'}
                 </p>
                 {zaloPhone.trim().length > 0 && !isPhoneValid && (
-                  <p className="text-[11px] font-bold text-terracotta-dark">
+                  <p id="zalo-phone-error" role="alert" className="text-[11px] font-bold text-terracotta-dark">
                     {lang === 'vi'
                       ? 'SĐT Zalo chưa hợp lệ (phải bắt đầu bằng số 0 và gồm 9–11 chữ số).'
                       : 'Invalid Zalo phone (must start with 0 and contain 9–11 digits).'}
@@ -446,18 +461,22 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <button
                   type="button"
                   onClick={handleQuickRegister}
-                  disabled={!isPhoneValid || !consent || submitting}
+                  disabled={loading || !isPhoneValid || !consent || submitting}
                   className="felt-btn inline-flex items-center gap-2.5 px-9 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
                 >
                   <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                   <ClipboardCheck className="w-5 h-5" />
-                  {submitting
+                  {loading
                     ? lang === 'vi'
-                      ? 'Đang gửi lên máy chủ…'
-                      : 'Saving to server…'
-                    : lang === 'vi'
-                      ? 'Ấn để Đăng ký ngay'
-                      : 'Register Now'}
+                      ? 'Đang tải dữ liệu…'
+                      : 'Loading status…'
+                    : submitting
+                      ? lang === 'vi'
+                        ? 'Đang gửi lên máy chủ…'
+                        : 'Saving to server…'
+                      : lang === 'vi'
+                        ? 'Ấn để Đăng ký ngay'
+                        : 'Register Now'}
                 </button>
               </div>
             </div>
@@ -481,7 +500,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
               <Sparkles className="w-3.5 h-3.5 text-mustard" />
               {isAdmin
                 ? `${registeredStudents.length} / ${COMPETITION_FACTS.maxPerSchool}`
-                : `${registeredStudents.length} ${lang === 'vi' ? 'đơn' : 'entry'}`}
+                : `${registeredStudents.length} ${
+                    lang === 'vi'
+                      ? 'đơn'
+                      : registeredStudents.length === 1
+                        ? 'entry'
+                        : 'entries'
+                  }`}
             </span>
           </div>
 
@@ -548,6 +573,32 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={withdrawConfirmOpen}
+        title={lang === 'vi' ? 'Rút đơn đăng ký?' : 'Withdraw registration?'}
+        description={
+          lang === 'vi'
+            ? 'Bạn có chắc muốn rút đơn đăng ký và xóa tên khỏi danh sách?'
+            : 'Are you sure you want to withdraw your registration and remove your name from the roster?'
+        }
+        confirmLabel={
+          submitting
+            ? lang === 'vi'
+              ? 'Đang rút đơn…'
+              : 'Withdrawing…'
+            : lang === 'vi'
+              ? 'Xác nhận rút đơn'
+              : 'Withdraw'
+        }
+        cancelLabel={lang === 'vi' ? 'Hủy' : 'Cancel'}
+        danger
+        busy={submitting}
+        onConfirm={confirmWithdraw}
+        onCancel={() => {
+          if (!submitting) setWithdrawConfirmOpen(false);
+        }}
+      />
     </section>
   );
 };

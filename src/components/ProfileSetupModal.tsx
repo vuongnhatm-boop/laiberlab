@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Lock, LogOut, Sparkles } from 'lucide-react';
 import { COHORT_CLASSES } from '../data/competition';
 import type { Cohort, Lang, StudentProfile } from '../types';
@@ -18,7 +18,7 @@ interface ProfileSetupModalProps {
 const COHORTS: { id: Cohort; label: { vi: string; en: string }; color: string }[] = [
   { id: 'K32', label: { vi: 'Khối 12', en: 'Grade 12' }, color: 'bg-stage text-cream-light' },
   { id: 'K33', label: { vi: 'Khối 11', en: 'Grade 11' }, color: 'bg-mustard text-espresso' },
-  { id: 'K34', label: { vi: 'Khối 10', en: 'Grade 10' }, color: 'bg-terracotta text-cream-light' },
+  { id: 'K34', label: { vi: 'Khối 10', en: 'Grade 10' }, color: 'bg-terracotta-dark text-cream-light' },
 ];
 
 export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
@@ -36,6 +36,10 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
   const [cohort, setCohort] = useState<Cohort | null>(initialProfile?.cohort ?? null);
   const [className, setClassName] = useState(initialProfile?.className || '');
   const [error, setError] = useState<string | null>(null);
+  const [localSaving, setLocalSaving] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +47,61 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
     setCohort(initialProfile?.cohort ?? null);
     setClassName(initialProfile?.className || '');
     setError(null);
+    setLocalSaving(false);
   }, [open, initialProfile, user]);
+
+  useEffect(() => {
+    if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const focusTimer = window.requestAnimationFrame(() => {
+      if (nameInputRef.current) {
+        nameInputRef.current.focus();
+      } else {
+        dialogRef.current?.focus();
+      }
+    });
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+
+      if (focusable.length === 0) {
+        e.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey) {
+        if (!active || !dialogRef.current.contains(active) || active === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (!active || !dialogRef.current.contains(active) || active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current && document.body.contains(previousFocusRef.current)) {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -57,8 +115,11 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
     setError(null);
   };
 
+  const isSaving = saving || localSaving;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setError(null);
     if (!displayName.trim()) {
       setError(
@@ -84,7 +145,20 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
       );
       return;
     }
-    await onSave(displayName.trim(), cohort, className);
+    setLocalSaving(true);
+    try {
+      await onSave(displayName.trim(), cohort, className);
+    } catch (err) {
+      const msg = err instanceof Error && err.message.trim() ? err.message.trim() : '';
+      setError(
+        msg ||
+          (lang === 'vi'
+            ? 'Không thể lưu hồ sơ lên máy chủ. Vui lòng kiểm tra kết nối và thử lại.'
+            : 'Could not save your profile to the server. Please check your connection and try again.')
+      );
+    } finally {
+      setLocalSaving(false);
+    }
   };
 
   return (
@@ -94,14 +168,18 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
       aria-modal="true"
       aria-labelledby="profile-setup-title"
     >
-      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-[28px] bg-cream-light p-5 sm:p-7 shadow-felt-deep border-2 border-cream-edge">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-[28px] bg-cream-light p-5 sm:p-7 shadow-felt-deep border-2 border-cream-edge focus:outline-none"
+      >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
-                  alt={user.displayName ?? 'Student avatar'}
+                  alt={user.displayName ?? (lang === 'vi' ? 'Ảnh đại diện học sinh' : 'Student avatar')}
                   className="w-16 h-16 rounded-2xl object-cover border-4 border-mustard shadow-felt-sm"
                   referrerPolicy="no-referrer"
                 />
@@ -115,7 +193,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             </div>
             <div className="space-y-1 min-w-0">
               <StitchedBadge bg="bg-mustard" text="text-espresso" tilt="-rotate-1">
-                <Sparkles className="w-3.5 h-3.5 text-terracotta" />
+                <Sparkles className="w-3.5 h-3.5 text-terracotta-dark" />
                 {lang === 'vi' ? 'Thiết lập 1 lần duy nhất' : 'One-Time Setup'}
               </StitchedBadge>
               <h2
@@ -137,13 +215,15 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
               {lang === 'vi' ? '1. Tên học sinh *' : '1. Student Name *'}
             </label>
             <input
+              ref={nameInputRef}
               id="student-display-name"
               type="text"
+              maxLength={120}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={lang === 'vi' ? 'Ví dụ: Nguyễn Minh Anh' : 'e.g., Nguyen Minh Anh'}
+              aria-invalid={Boolean(error && !displayName.trim())}
               className="w-full px-4 py-3 rounded-2xl bg-white border-2 border-cream-edge text-espresso font-semibold text-base focus:outline-none focus:ring-2 focus:ring-terracotta"
-              autoFocus
             />
           </div>
 
@@ -152,13 +232,18 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             <div className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
               {lang === 'vi' ? '2. Chọn Khóa *' : '2. Choose Cohort *'}
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div
+              role="group"
+              aria-label={lang === 'vi' ? 'Chọn Khóa' : 'Choose Cohort'}
+              className="grid grid-cols-3 gap-3"
+            >
               {COHORTS.map((item) => {
                 const selected = cohort === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => handleCohortChange(item.id)}
                     className={`felt-btn flex flex-col items-center justify-center py-3.5 px-2 ${
                       selected
@@ -191,21 +276,26 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
               <div className="text-xs font-extrabold uppercase tracking-wider text-espresso-muted">
                 {lang === 'vi' ? `3. Chọn Lớp thuộc ${cohort} *` : `3. Choose Class (${cohort}) *`}
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              <div
+                role="group"
+                aria-label={lang === 'vi' ? `Chọn Lớp thuộc ${cohort}` : `Choose Class (${cohort})`}
+                className="grid grid-cols-3 sm:grid-cols-5 gap-2"
+              >
                 {classOptions.map((cls) => {
                   const active = className === cls;
                   return (
                     <button
                       key={cls}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setClassName(cls);
                         setError(null);
                       }}
                       className={`felt-btn py-2.5 px-2 text-sm font-extrabold ${
                         active
-                          ? 'bg-terracotta text-cream-light ring-2 ring-mustard -rotate-1'
-                          : 'bg-cream-light text-espresso'
+                          ? 'bg-terracotta-dark text-cream-light ring-2 ring-mustard -rotate-1'
+                          : 'bg-cream-warm text-espresso border-cream-edge hover:bg-mustard-soft'
                       }`}
                     >
                       {cls}
@@ -218,7 +308,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
 
           {/* Lock notice */}
           <div className="rounded-xl bg-mustard-soft border border-dashed border-mustard px-3.5 py-2.5 text-xs font-semibold text-espresso flex items-start gap-2">
-            <Lock className="w-4 h-4 text-terracotta shrink-0 mt-0.5" />
+            <Lock className="w-4 h-4 text-terracotta-dark shrink-0 mt-0.5" />
             <span>
               {lang === 'vi'
                 ? 'Kiểm tra kỹ trước khi lưu: Tên, Khóa và Lớp sẽ được KHÓA CỐ ĐỊNH sau khi xác nhận (chỉ quản trị viên mới đổi lại được).'
@@ -227,19 +317,22 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
           </div>
 
           {error && (
-            <div className="rounded-xl bg-terracotta-soft border border-terracotta text-terracotta-dark px-4 py-2.5 text-xs font-bold">
+            <div
+              role="alert"
+              className="rounded-xl bg-terracotta-soft border border-terracotta text-terracotta-dark px-4 py-2.5 text-xs font-bold"
+            >
               {error}
             </div>
           )}
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={isSaving}
             className="felt-btn w-full inline-flex items-center justify-center gap-2.5 py-4 px-6 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
           >
             <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
             <CheckCircle2 className="w-5 h-5" />
-            {saving
+            {isSaving
               ? lang === 'vi'
                 ? 'Đang lưu & khóa hồ sơ…'
                 : 'Saving & locking…'
@@ -252,7 +345,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              disabled={saving}
+              disabled={isSaving}
               className="w-full py-2.5 text-xs font-bold text-espresso-muted hover:text-terracotta-dark inline-flex items-center justify-center gap-1.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
             >
               <LogOut className="w-3.5 h-3.5" />

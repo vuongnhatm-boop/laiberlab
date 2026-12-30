@@ -58,7 +58,7 @@ export const TIMELINE_STEPS = [
       en: 'Individual Gmetrix Generative AI Foundations exam at school. Up to 500 seats/school. Top 15 teams (3–5 students) advance.',
     },
     badge: { vi: 'Miễn phí 100%', en: '100% Free' },
-    accent: '#D9533B',
+    accent: '#A9412E',
   },
   {
     id: 'bm02',
@@ -94,7 +94,7 @@ export const TIMELINE_STEPS = [
       en: 'Morning: AI–IT Specialist exam (Top 10 advance). Afternoon: 180-min English AI Project (prototype, prompt log, responsible AI report).',
     },
     badge: { vi: 'Top 100 triệu', en: '100M VND Grand' },
-    accent: '#5A7D5C',
+    accent: '#436049',
   },
   {
     id: 'awards',
@@ -106,7 +106,7 @@ export const TIMELINE_STEPS = [
       en: 'Celebrating the top 10 national teams with cash awards, certificates, and prizes from Viettel & IIG Vietnam.',
     },
     badge: { vi: 'Vinh danh', en: 'Awards' },
-    accent: '#D9533B',
+    accent: '#A9412E',
   },
 ];
 
@@ -165,7 +165,7 @@ export const PERKS = [
   {
     id: 'free',
     icon: 'gift',
-    color: '#D9533B',
+    color: '#A9412E',
     title: { vi: 'Tài trợ 100% lệ phí cả 3 vòng', en: '100% Fee Sponsorship' },
     desc: {
       vi: 'Viettel & IIG Việt Nam chi trả toàn bộ bài thi Gmetrix, bài thi quốc tế Pearson – Certiport và cấp chứng chỉ. Không thu bất kỳ khoản phí nào.',
@@ -195,7 +195,7 @@ export const PERKS = [
   {
     id: 'ip',
     icon: 'shield',
-    color: '#5A7D5C',
+    color: '#436049',
     title: { vi: 'Bảo vệ dữ liệu & quyền tác giả học sinh', en: 'Privacy & IP Ownership Protected' },
     desc: {
       vi: 'Quyền tác giả dự án thuộc hoàn toàn về thí sinh/nhóm. Dữ liệu chỉ dùng tổ chức thi, tuyệt đối không tiếp thị hay bán khóa học.',
@@ -215,7 +215,7 @@ export const PERKS = [
   {
     id: 'bilingual',
     icon: 'globe',
-    color: '#B85D43',
+    color: '#9C4A33',
     title: { vi: 'Tự chọn ngôn ngữ Việt / Anh khi thi lý thuyết', en: 'Choose Vietnamese or English' },
     desc: {
       vi: 'Thí sinh chủ động chọn tiếng Việt hoặc tiếng Anh ở Vòng 1, Vòng 2 và VCK Phần 1 (chỉ Phần 2 Dự án AI dùng tiếng Anh).',
@@ -245,7 +245,7 @@ export const DOMAINS: DomainInfo[] = [
     index: 2,
     title: { vi: 'Kỹ thuật Prompt / tương tác với công cụ AI', en: 'Prompting & AI Tool Interaction' },
     shortTitle: { vi: 'Kỹ thuật Prompt', en: 'Prompting' },
-    color: '#D9533B',
+    color: '#A9412E',
     weightPercent: 25,
     description: {
       vi: 'Cấu trúc prompt hiệu quả (vai trò, ngữ cảnh, định dạng), zero-shot/few-shot, chain-of-thought và tinh chỉnh lặp.',
@@ -258,7 +258,7 @@ export const DOMAINS: DomainInfo[] = [
     index: 3,
     title: { vi: 'Đạo đức, pháp lý và tác động xã hội', en: 'Ethics, Legal & Social Impact' },
     shortTitle: { vi: 'Đạo đức & Pháp lý', en: 'Ethics & Legal' },
-    color: '#5A7D5C',
+    color: '#436049',
     weightPercent: 25,
     description: {
       vi: 'Thiên kiến (bias), quyền riêng tư, bản quyền, deepfake, minh bạch nguồn trích dẫn và sử dụng AI có trách nhiệm.',
@@ -311,7 +311,7 @@ export const DOMAINS: DomainInfo[] = [
     index: 3,
     title: { vi: 'Kỹ thuật đặc trưng (Feature Engineering)', en: 'Feature Engineering' },
     shortTitle: { vi: 'Đặc trưng', en: 'Features' },
-    color: '#D9533B',
+    color: '#A9412E',
     weightPercent: 15,
     description: {
       vi: 'One-hot encoding, trích xuất đặc trưng, giảm chiều (PCA), lựa chọn đặc trưng quan trọng và tránh overfitting.',
@@ -337,7 +337,7 @@ export const DOMAINS: DomainInfo[] = [
     index: 5,
     title: { vi: 'Tính toàn vẹn và triển khai ứng dụng', en: 'Application Integration & Deployment' },
     shortTitle: { vi: 'Đánh giá & Triển khai', en: 'Deployment' },
-    color: '#5A7D5C',
+    color: '#436049',
     weightPercent: 15,
     description: {
       vi: 'Ma trận nhầm lẫn, Precision/Recall/F1, ROC-AUC, đạo đức AI, bảo mật API và đóng gói mô hình vào sản phẩm.',

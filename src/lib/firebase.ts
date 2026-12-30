@@ -74,7 +74,7 @@ export const ADMIN_EMAILS = String(
   .filter(Boolean);
 
 export function isAdminUser(user: User | null): boolean {
-  if (!user?.email) return false;
+  if (!user?.email || user.emailVerified !== true) return false;
   return ADMIN_EMAILS.includes(user.email.toLowerCase());
 }
 

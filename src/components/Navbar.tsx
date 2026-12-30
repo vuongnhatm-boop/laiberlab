@@ -43,6 +43,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
 }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
 
   const navItems: {
     id: ActiveTab;
@@ -83,7 +96,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           <img
             src="./images/laiberlab-logo.jpg"
-            alt="Logo LaiberLab chữ L vải nỉ xanh da trời"
+            alt={
+              lang === 'vi'
+                ? 'Logo LaiberLab chữ L vải nỉ xanh da trời'
+                : 'LaiberLab sky-blue felt L logo'
+            }
             className="w-10 h-10 md:w-11 md:h-11 rounded-xl object-cover border-2 border-cream-light/85 shadow-[0_3px_0_#1E5E8C] group-hover:-translate-y-0.5 group-hover:-rotate-2 transition-transform shrink-0"
           />
           <div className="leading-tight">
@@ -121,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span
                     className={`hidden xl:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-terracotta text-cream-light'
+                        ? 'bg-terracotta-dark text-cream-light'
                         : 'bg-mustard text-espresso'
                     }`}
                   >
@@ -153,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="text-xs font-extrabold max-w-[76px] xl:max-w-[108px] truncate">
                     {profile?.displayName}
                   </span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-terracotta text-cream-light text-[10px] font-extrabold whitespace-nowrap">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-terracotta-dark text-cream-light text-[10px] font-extrabold whitespace-nowrap">
                     <Lock className="w-2.5 h-2.5" />
                     {profile?.className || profile?.cohort}
                   </span>
@@ -162,7 +179,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onOpenProfileSetup}
-                  className="flex items-center gap-1.5 whitespace-nowrap hover:opacity-80"
+                  className="flex items-center gap-1.5 whitespace-nowrap hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage rounded-lg"
                 >
                   {user.photoURL ? (
                     <img
@@ -185,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onLogout}
                 title={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
-                className="p-2 -mr-1 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+                className="p-2 -mr-1 rounded-lg text-terracotta-dark hover:bg-terracotta-soft transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
                 aria-label={lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -211,8 +228,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {(['vi', 'en'] as Lang[]).map((code) => (
               <button
                 key={code}
+                type="button"
+                aria-pressed={lang === code}
                 onClick={() => onLangChange(code)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard ${
                   lang === code
                     ? 'bg-mustard text-espresso shadow-[0_2px_0_#9F6D10]'
                     : 'text-cream-light/70 hover:text-cream-light'
@@ -225,6 +244,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile Hamburger */}
           <button
+            ref={menuButtonRef}
+            type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-expanded={mobileOpen}
             className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard"
@@ -268,18 +289,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               {isLocked ? (
                 <div className="flex items-center gap-2 text-xs font-extrabold truncate">
                   <span className="truncate">{profile?.displayName}</span>
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-terracotta text-cream-light text-[10px] shrink-0">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-terracotta-dark text-cream-light text-[10px] shrink-0">
                     <Lock className="w-2.5 h-2.5" />
                     {profile?.className}
                   </span>
                 </div>
               ) : (
                 <button
+                  type="button"
                   onClick={() => {
                     setMobileOpen(false);
                     onOpenProfileSetup();
                   }}
-                  className="flex items-center gap-2 text-xs font-extrabold truncate"
+                  className="flex items-center gap-2 text-xs font-extrabold truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage rounded-lg"
                 >
                   <span className="truncate">
                     {profile?.displayName || user.displayName || user.email}
@@ -290,8 +312,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
               <button
+                type="button"
                 onClick={onLogout}
-                className="text-xs font-extrabold text-terracotta inline-flex items-center gap-1 shrink-0"
+                className="text-xs font-extrabold text-terracotta-dark inline-flex items-center gap-1 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 {lang === 'vi' ? 'Đăng xuất' : 'Sign out'}
