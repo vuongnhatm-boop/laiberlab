@@ -84,7 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const isLocked = Boolean(profile?.locked && profile?.className);
+  const isLocked = Boolean(profile?.locked && profile?.cohort && profile?.className);
 
   return (
     <header className="sticky top-0 z-40 felt-surface-stage border-b-2 border-stage-deep/80 shadow-[0_4px_18px_rgba(12,43,48,0.28)]">
@@ -160,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {user.photoURL ? (
                     <img
                       src={user.photoURL}
-                      alt={profile?.displayName ?? 'User'}
+                      alt={profile?.displayName ?? (lang === 'vi' ? 'Ảnh đại diện' : 'User avatar')}
                       className="w-7 h-7 rounded-xl object-cover border border-espresso/20 shrink-0"
                       referrerPolicy="no-referrer"
                     />
@@ -223,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div
             className="flex items-center bg-stage-deep/85 p-1 rounded-xl border border-cream-light/25 shrink-0"
             role="group"
-            aria-label="Language"
+            aria-label={lang === 'vi' ? 'Ngôn ngữ giao diện' : 'Language'}
           >
             {(['vi', 'en'] as Lang[]).map((code) => (
               <button
@@ -248,8 +248,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-menu"
             className="lg:hidden p-2 rounded-xl bg-stage-mid/80 text-cream-light border border-dashed border-cream-light/25 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard"
-            aria-label="Toggle Menu"
+            aria-label={lang === 'vi' ? 'Đóng/mở menu điều hướng' : 'Toggle navigation menu'}
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -258,14 +259,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Dropdown */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-dashed border-cream-light/20 bg-stage-deep px-4 py-3 space-y-2">
+        <div
+          id="mobile-nav-menu"
+          className="lg:hidden border-t border-dashed border-cream-light/20 bg-stage-deep px-4 py-3 space-y-2"
+        >
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleNav(item.id)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm ${
+                aria-current={active ? 'page' : undefined}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mustard ${
                   active
                     ? 'bg-cream-light text-espresso shadow-felt-sm'
                     : 'text-cream-light/90 hover:bg-stage-mid/60'

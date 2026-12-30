@@ -52,7 +52,16 @@ export function loadSessionCookie(): StudentProfile | null {
   }
 }
 
+export function clearProfileBackupsLocal(): void {
+  try {
+    localStorage.removeItem(PROFILES_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export function clearSessionCookie(): void {
+  clearProfileBackupsLocal();
   try {
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `${SESSION_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;

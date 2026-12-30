@@ -328,7 +328,7 @@ export const ProfileSetupModal: React.FC<ProfileSetupModalProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="felt-btn w-full inline-flex items-center justify-center gap-2.5 py-4 px-6 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+            className="felt-btn w-full inline-flex items-center justify-center gap-2.5 py-4 px-6 bg-terracotta-dark text-cream-light font-extrabold text-base -rotate-1"
           >
             <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
             <CheckCircle2 className="w-5 h-5" />

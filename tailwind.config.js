@@ -40,7 +40,6 @@ export default {
         espresso: {
           DEFAULT: '#2B231D',
           muted: '#5D5045',
-          light: '#867668',
         },
       },
       fontFamily: {

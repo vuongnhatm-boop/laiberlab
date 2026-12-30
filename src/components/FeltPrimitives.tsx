@@ -127,7 +127,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
   switch (visualKey) {
     case 'prompt-weak':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="14" y="18" width="192" height="76" rx="12" fill="#FBF7F0" stroke="#DFD2BC" strokeDasharray="5 4" strokeWidth="2" />
           <rect x="28" y="34" width="90" height="14" rx="7" fill="#D8CFC0" />
           <rect x="28" y="56" width="60" height="10" rx="5" fill="#E6DEC8" />
@@ -137,7 +137,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'prompt-structured':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="12" y="10" width="196" height="92" rx="12" fill="#FBF7F0" stroke={stroke} strokeDasharray="5 4" strokeWidth="2" />
           <rect x="24" y="20" width="68" height="16" rx="8" fill="#24646B" />
           <text x="58" y="31" textAnchor="middle" fill="#FBF7F0" fontSize="8" fontWeight="700">ROLE</text>
@@ -153,7 +153,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'prompt-stuffed':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="14" y="12" width="192" height="88" rx="12" fill="#F4DFD9" stroke="#C98A7A" strokeDasharray="4 4" strokeWidth="2" />
           {[22, 34, 46, 58, 70, 82].map((y, i) => (
             <rect key={y} x="26" y={y} width={i % 2 === 0 ? 168 : 148} height="6" rx="3" fill="#B57B6D" opacity="0.7" />
@@ -163,7 +163,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'prompt-bias':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="14" y="18" width="192" height="76" rx="12" fill="#FBF0D1" stroke="#E5A931" strokeDasharray="5 4" strokeWidth="2" />
           <line x1="65" y1="68" x2="155" y2="48" stroke="#A9412E" strokeWidth="4" strokeLinecap="round" />
           <polygon points="110,60 100,82 120,82" fill="#2B231D" />
@@ -174,7 +174,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'curve-good':
       return (
-        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
           <path d="M36 82 Q110 46 186 24" stroke="#436049" strokeWidth="3.5" fill="none" strokeLinecap="round" />
@@ -185,7 +185,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'curve-overfit':
       return (
-        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
           <path d="M40 84 C52 24, 62 96, 82 52 C98 18, 114 88, 134 40 C150 12, 168 78, 184 22" stroke="#A9412E" strokeWidth="3" fill="none" strokeLinecap="round" />
@@ -196,7 +196,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'curve-underfit':
       return (
-        <svg viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 108" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <line x1="28" y1="92" x2="196" y2="92" stroke="#5D5045" strokeWidth="2" />
           <line x1="28" y1="92" x2="28" y2="16" stroke="#5D5045" strokeWidth="2" />
           <line x1="34" y1="60" x2="188" y2="54" stroke="#8C6210" strokeWidth="3.5" strokeLinecap="round" />
@@ -207,7 +207,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'split-leak':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="20" y="24" width="110" height="30" rx="8" fill="#24646B" />
           <text x="75" y="43" textAnchor="middle" fill="#FBF7F0" fontSize="9" fontWeight="700">TRAIN (80%)</text>
           <rect x="136" y="24" width="64" height="30" rx="8" fill="#E5A931" />
@@ -218,7 +218,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'split-clean':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="18" y="28" width="96" height="32" rx="8" fill="#24646B" />
           <text x="66" y="48" textAnchor="middle" fill="#FBF7F0" fontSize="9" fontWeight="700">TRAIN 70%</text>
           <rect x="120" y="28" width="40" height="32" rx="8" fill="#E5A931" />
@@ -230,7 +230,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     case 'rag-grounded':
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="14" y="34" width="54" height="44" rx="8" fill="#24646B" />
           <text x="41" y="54" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">PDF</text>
           <text x="41" y="65" textAnchor="middle" fill="#FBF7F0" fontSize="7.5" fontWeight="700">DOCS</text>
@@ -245,7 +245,7 @@ export const VisualQuestionGraphic: React.FC<{ visualKey?: string; selected?: bo
       );
     default:
       return (
-        <svg viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
+        <svg aria-hidden="true" viewBox="0 0 220 112" className="w-full h-24 rounded-xl bg-cream-light border border-cream-edge">
           <rect x="18" y="20" width="184" height="72" rx="12" fill="#E3ECE4" stroke="#5B7E62" strokeDasharray="5 4" strokeWidth="2" />
           <circle cx="110" cy="56" r="18" fill="#24646B" />
           <text x="110" y="60" textAnchor="middle" fill="#FBF7F0" fontSize="11" fontWeight="700">AI</text>

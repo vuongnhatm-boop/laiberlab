@@ -251,7 +251,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 type="button"
                 disabled={authLoading}
                 onClick={onGoogleLogin}
-                className="felt-btn inline-flex items-center gap-3 px-8 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+                className="felt-btn inline-flex items-center gap-3 px-8 py-4 bg-terracotta-dark text-cream-light font-extrabold text-base -rotate-1"
               >
                 <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                 {authLoading
@@ -263,7 +263,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     : 'Sign in with Google'}
               </button>
               {authError && (
-                <div className="max-w-xl mx-auto rounded-2xl bg-terracotta-soft border-2 border-terracotta text-terracotta-dark px-4 py-3 text-xs sm:text-sm font-bold text-left leading-relaxed">
+                <div role="alert" className="max-w-xl mx-auto rounded-2xl bg-terracotta-soft border-2 border-terracotta text-terracotta-dark px-4 py-3 text-xs sm:text-sm font-bold text-left leading-relaxed">
                   {authError}
                 </div>
               )}
@@ -327,7 +327,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <button
                   type="button"
                   onClick={onStartExam}
-                  className="felt-btn inline-flex items-center justify-center gap-2 px-5 py-3 bg-terracotta text-cream-light font-extrabold text-sm"
+                  className="felt-btn inline-flex items-center justify-center gap-2 px-5 py-3 bg-terracotta-dark text-cream-light font-extrabold text-sm"
                 >
                   {lang === 'vi' ? 'Thi thử ngay' : 'Mock Exam'}
                   <ArrowRight className="w-4 h-4" />
@@ -408,6 +408,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     id="zalo-phone-input"
                     type="tel"
                     inputMode="numeric"
+                    maxLength={20}
                     value={zaloPhone}
                     aria-invalid={zaloPhone.trim().length > 0 && !isPhoneValid}
                     aria-describedby={
@@ -452,7 +453,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
               </label>
 
               {errorMsg && (
-                <div className="rounded-xl bg-terracotta-soft border border-terracotta text-terracotta-dark px-4 py-2.5 text-xs font-bold">
+                <div role="alert" className="rounded-xl bg-terracotta-soft border border-terracotta text-terracotta-dark px-4 py-2.5 text-xs font-bold">
                   {errorMsg}
                 </div>
               )}
@@ -462,7 +463,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   type="button"
                   onClick={handleQuickRegister}
                   disabled={loading || !isPhoneValid || !consent || submitting}
-                  className="felt-btn inline-flex items-center gap-2.5 px-9 py-4 bg-terracotta text-cream-light font-extrabold text-base -rotate-1"
+                  className="felt-btn inline-flex items-center gap-2.5 px-9 py-4 bg-terracotta-dark text-cream-light font-extrabold text-base -rotate-1"
                 >
                   <WoodenButton size={20} color="#E5A931" threadColor="#2B231D" />
                   <ClipboardCheck className="w-5 h-5" />

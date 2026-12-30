@@ -125,9 +125,7 @@ export default function App() {
         (cachedCookie && cachedCookie.uid === nextUser.uid ? cachedCookie : null) ??
         cachedLocal;
 
-      if (resolved) {
-        setProfile(resolved);
-      }
+      setProfile(resolved);
 
       if (isFirebaseConfigured) {
         try {
@@ -355,7 +353,7 @@ export default function App() {
           <button
             onClick={() => setNotice(null)}
             className="p-1 rounded-lg hover:bg-mustard/40 shrink-0"
-            aria-label="Close notice"
+            aria-label={lang === 'vi' ? 'Đóng thông báo' : 'Close notice'}
           >
             <X className="w-4 h-4" />
           </button>

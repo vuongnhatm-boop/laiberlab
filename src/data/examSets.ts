@@ -72,7 +72,7 @@ export const EXAM_SETS: ExamSetDefinition[] = [
     },
     questionCount: 30,
     durationMinutes: 40,
-    accent: 'bg-terracotta text-cream-light',
+    accent: 'bg-terracotta-dark text-cream-light',
     defaultLang: 'en',
     pickQuestions: (bank, seed, shuffle) => {
       const pool = byTrack(bank, 'genai');
@@ -216,7 +216,7 @@ export const EXAM_SETS: ExamSetDefinition[] = [
       en: 'Balanced 10-question warm-up across all 4 GenAI domains and question types.',
     },
     questionCount: 10,
-    durationMinutes: 12,
+    durationMinutes: 10,
     accent: 'bg-sage-dark text-cream-light',
     pickQuestions: (bank, seed, shuffle) => {
       const pool = byTrack(bank, 'genai');

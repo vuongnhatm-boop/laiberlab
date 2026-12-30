@@ -218,6 +218,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [violations, setViolations] = useState(0);
   const [warningReason, setWarningReason] = useState<string | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [savedAttemptNotice, setSavedAttemptNotice] = useState<string | null>(null);
   const warningTitleId = useId();
   const warningDescId = useId();
@@ -254,8 +255,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
     if (phase === 'lobby') setSessionLang(lang);
   }, [lang, phase]);
 
-  // Keep background exam content inert while Strike 1 or Confirm Submit dialog is open
-  const overlayOpen = phase === 'running' && (Boolean(warningReason) || confirmSubmitOpen);
+  // Keep background exam content inert while Strike 1 or Confirm dialog is open
+  const overlayOpen =
+    phase === 'running' && (Boolean(warningReason) || confirmSubmitOpen || confirmExitOpen);
   useEffect(() => {
     const el = examContentRef.current;
     if (!el) return;
@@ -465,6 +467,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     setViolations(0);
     setWarningReason(null);
     setConfirmSubmitOpen(false);
+    setConfirmExitOpen(false);
     setSavedAttemptNotice(null);
     setSessionSeed(seed);
     setSessionLang(activeSet.defaultLang && mode === 'exam' ? activeSet.defaultLang : lang);
@@ -518,6 +521,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     finishedRef.current = true;
     setWarningReason(null);
     setConfirmSubmitOpen(false);
+    setConfirmExitOpen(false);
     exitFullscreenSafe();
 
     const disqualified = Boolean(opts?.disqualified);
@@ -1879,6 +1883,30 @@ export const ExamView: React.FC<ExamViewProps> = ({
         onCancel={() => setConfirmSubmitOpen(false)}
       />
 
+      <ConfirmModal
+        open={confirmExitOpen}
+        title={
+          activeLang === 'vi'
+            ? 'Thoát bài thi đang làm?'
+            : 'Exit exam in progress?'
+        }
+        description={
+          activeLang === 'vi'
+            ? 'Mọi câu trả lời chưa nộp sẽ bị hủy và không được lưu điểm. Bạn có chắc muốn quay về chọn đề?'
+            : 'Your unsubmitted answers will be discarded without saving. Are you sure you want to return to the lobby?'
+        }
+        confirmLabel={activeLang === 'vi' ? 'Thoát về chọn đề' : 'Exit to Lobby'}
+        cancelLabel={activeLang === 'vi' ? 'Ở lại làm bài' : 'Stay in Exam'}
+        danger
+        onConfirm={() => {
+          setConfirmExitOpen(false);
+          setConfirmSubmitOpen(false);
+          exitFullscreenSafe();
+          setPhase('lobby');
+        }}
+        onCancel={() => setConfirmExitOpen(false)}
+      />
+
       <div
         ref={examContentRef}
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
@@ -2207,7 +2235,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                                   ? `Bỏ ghép mục ${idx + 1}`
                                   : `Unpair item ${idx + 1}`
                               }
-                              className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center bg-cream-light border border-cream-edge text-espresso-muted hover:text-terracotta-dark hover:border-terracotta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage"
+                              className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center bg-cream-light border border-cream-edge text-espresso-muted hover:text-terracotta-dark hover:border-terracotta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -2301,6 +2329,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <div className="pt-2 border-t border-dashed border-espresso/15">
                 <button
                   type="button"
+                  aria-expanded={showHint}
                   onClick={() => setShowHint((v) => !v)}
                   className="text-xs font-bold text-stage hover:text-terracotta-dark underline underline-offset-4"
                 >
@@ -2353,7 +2382,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 <button
                   type="button"
                   onClick={requestFinishExam}
-                  className="felt-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-terracotta-dark hover:bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
+                  className="felt-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-terracotta-dark text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
                 >
                   <Award className="w-4 h-4" />
                   {activeLang === 'vi' ? 'Nộp bài & Chấm điểm' : 'Submit & Grade'}
@@ -2429,13 +2458,17 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <button
               type="button"
               onClick={requestFinishExam}
-              className="felt-btn w-full py-3 rounded-2xl bg-terracotta-dark hover:bg-terracotta text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
+              className="felt-btn w-full py-3 rounded-2xl bg-terracotta-dark text-cream-light font-bold text-sm shadow-felt-btn-terracotta"
             >
               {activeLang === 'vi' ? 'Nộp bài ngay' : 'Finish & Submit'}
             </button>
             <button
               type="button"
               onClick={() => {
+                if (mode === 'exam') {
+                  setConfirmExitOpen(true);
+                  return;
+                }
                 setConfirmSubmitOpen(false);
                 exitFullscreenSafe();
                 setPhase('lobby');

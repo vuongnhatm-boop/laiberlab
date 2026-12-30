@@ -147,6 +147,7 @@
    Hand-cut thick felt, fuzzy grain, running stitch seam,
    sewn corner tack-pins, plush cushion bevel & stop-motion press
    ========================================================= */
+@layer components {
 .felt-btn {
   position: relative;
   overflow: visible;
@@ -195,15 +196,17 @@
 }
 
 /* Per-swatch felt edge thickness & thread color */
-.felt-btn.bg-terracotta {
-  border-color: #9e3927;
+.felt-btn.bg-terracotta,
+.felt-btn.bg-terracotta-dark {
+  border-color: #842e1f;
   box-shadow:
     inset 0 3px 0 rgba(255, 235, 224, 0.35),
     inset 0 -3px 6px rgba(100, 24, 12, 0.28),
-    0 6px 0 #8f3524,
+    0 6px 0 #7a291b,
     0 12px 20px -4px rgba(143, 53, 36, 0.42);
 }
-.felt-btn.bg-terracotta::after {
+.felt-btn.bg-terracotta::after,
+.felt-btn.bg-terracotta-dark::after {
   border-color: rgba(255, 246, 230, 0.68);
 }
 
@@ -277,11 +280,12 @@
     0 9px 0 rgba(43, 35, 29, 0.28),
     0 16px 24px -4px rgba(43, 35, 29, 0.28);
 }
-.felt-btn.bg-terracotta:hover:not(:disabled) {
+.felt-btn.bg-terracotta:hover:not(:disabled),
+.felt-btn.bg-terracotta-dark:hover:not(:disabled) {
   box-shadow:
     inset 0 3px 0 rgba(255, 235, 224, 0.42),
     inset 0 -3px 6px rgba(100, 24, 12, 0.22),
-    0 9px 0 #8f3524,
+    0 9px 0 #7a291b,
     0 16px 26px -4px rgba(143, 53, 36, 0.46);
 }
 .felt-btn.bg-mustard:hover:not(:disabled) {
@@ -449,6 +453,7 @@
 .felt-btn.bg-sage:hover:not(:disabled),
 .felt-btn.bg-sage-dark:hover:not(:disabled) {
   transform: translateY(-2px) rotate(-0.5deg);
+}
 }
 
 /* Custom scrollbar with craft feel */

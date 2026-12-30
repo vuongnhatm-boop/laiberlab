@@ -144,7 +144,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     onClick={() => onStartExam('genai')}
-                    className="felt-btn inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3.5 sm:py-4 bg-terracotta text-cream-light font-extrabold text-sm sm:text-base whitespace-nowrap -rotate-1"
+                    className="felt-btn inline-flex items-center justify-center gap-2 px-4 sm:px-7 py-3.5 sm:py-4 bg-terracotta-dark text-cream-light font-extrabold text-sm sm:text-base whitespace-nowrap -rotate-1"
                   >
                     <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
                     <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
@@ -548,7 +548,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
 
               <button
                 onClick={() => onStartExam('ai-its')}
-                className="felt-btn mt-6 inline-flex items-center justify-center gap-2.5 w-full sm:w-auto self-start px-6 py-3.5 bg-terracotta text-cream-light font-extrabold text-sm rotate-1"
+                className="felt-btn mt-6 inline-flex items-center justify-center gap-2.5 w-full sm:w-auto self-start px-6 py-3.5 bg-terracotta-dark text-cream-light font-extrabold text-sm rotate-1"
               >
                 <WoodenButton size={16} color="#E5A931" threadColor="#2B231D" />
                 {lang === 'vi' ? 'Luyện thi AI–ITS ngay' : 'Practice AI–ITS Track'}
@@ -629,7 +629,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ lang, onStartExam, onNavigat
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     onClick={() => onNavigate('register')}
-                    className="felt-btn px-7 py-4 bg-terracotta text-cream-light font-extrabold text-sm sm:text-base inline-flex items-center gap-2.5 -rotate-1"
+                    className="felt-btn px-7 py-4 bg-terracotta-dark text-cream-light font-extrabold text-sm sm:text-base inline-flex items-center gap-2.5 -rotate-1"
                   >
                     <WoodenButton size={18} color="#E5A931" threadColor="#2B231D" />
                     {lang === 'vi' ? 'Đăng ký tham gia' : 'Register Now'}

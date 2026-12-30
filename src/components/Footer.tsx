@@ -2,7 +2,6 @@ import React from 'react';
 import { ExternalLink, Phone } from 'lucide-react';
 import { COMPETITION_FACTS } from '../data/competition';
 import type { Lang } from '../types';
-import { FeltStar } from './FeltPrimitives';
 
 interface FooterProps {
   lang: Lang;
@@ -13,8 +12,12 @@ export const Footer: React.FC<FooterProps> = ({ lang }) => {
     <footer className="felt-surface-stage text-cream-light py-10 border-t-4 border-mustard print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8">
         <div className="space-y-2.5">
-          <div className="font-display font-bold text-xl flex items-center gap-2">
-            <FeltStar size={18} />
+          <div className="font-display font-bold text-xl flex items-center gap-2.5">
+            <img
+              src="./images/laiberlab-logo.jpg"
+              alt={lang === 'vi' ? 'Logo LaiberLab chữ L vải nỉ xanh' : 'LaiberLab sky-blue felt L logo'}
+              className="w-7 h-7 rounded-lg object-cover border border-cream-light/30 shadow-felt-sm shrink-0"
+            />
             AI or Behind {COMPETITION_FACTS.season}
           </div>
           <p className="text-xs text-cream-light/80 leading-relaxed">

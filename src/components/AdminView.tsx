@@ -135,8 +135,28 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
     setClearing(true);
     try {
-      await Promise.all(registrations.map((rec) => deleteRegistrationCloud(rec.id)));
-      onRegistrationsChange([]);
+      const results = await Promise.allSettled(
+        registrations.map(async (rec) => {
+          await deleteRegistrationCloud(rec.id);
+          return rec.id;
+        })
+      );
+      const deletedIds = new Set(
+        results
+          .filter((r): r is PromiseFulfilledResult<string> => r.status === 'fulfilled')
+          .map((r) => r.value)
+      );
+      const failedCount = results.length - deletedIds.size;
+      if (deletedIds.size > 0) {
+        onRegistrationsChange(registrations.filter((r) => !deletedIds.has(r.id)));
+      }
+      if (failedCount > 0) {
+        onNotice?.(
+          lang === 'vi'
+            ? `Đã xóa ${deletedIds.size}/${results.length} hồ sơ; ${failedCount} hồ sơ lỗi trên Firestore.`
+            : `Deleted ${deletedIds.size}/${results.length} records; ${failedCount} failed on Firestore.`
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       onNotice?.(
@@ -282,7 +302,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap gap-1.5 bg-cream-warm p-1 rounded-full">
+            <div
+              className="flex flex-wrap gap-1.5 bg-cream-warm p-1 rounded-full"
+              role="group"
+              aria-label={lang === 'vi' ? 'Lọc theo trạng thái' : 'Filter by status'}
+            >
               {(
                 [
                   ['all', { vi: 'Tất cả', en: 'All' }],
@@ -293,8 +317,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
               ).map(([key, label]) => (
                 <button
                   key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
                   onClick={() => setStatusFilter(key)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage ${
                     statusFilter === key ? 'bg-stage text-cream-light' : 'text-espresso-muted hover:text-espresso'
                   }`}
                 >
@@ -334,7 +360,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           }`}
                         >
                           {rec.type === 'team'
-                            ? `${lang === 'vi' ? 'Nhóm' : 'Team'} (${rec.members.length} HS)`
+                            ? `${lang === 'vi' ? 'Nhóm' : 'Team'} (${rec.members.length} ${lang === 'vi' ? 'HS' : 'students'})`
                             : lang === 'vi'
                             ? 'Cá nhân'
                             : 'Solo'}
@@ -388,7 +414,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-4 px-3">
                         <select
                           value={rec.status}
-                          disabled={busyId === rec.id || clearing}
+                          disabled={busyId !== null || clearing}
                           aria-label={lang === 'vi' ? `Trạng thái đơn ${rec.id}` : `Status for ${rec.id}`}
                           onChange={(e) => setStatus(rec.id, e.target.value as RegistrationRecord['status'])}
                           className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
@@ -407,7 +433,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <td className="py-4 pl-3 text-right">
                         <button
                           onClick={() => removeRecord(rec)}
-                          disabled={busyId === rec.id || clearing}
+                          disabled={busyId !== null || clearing}
                           aria-label={lang === 'vi' ? `Xóa đơn ${rec.id}` : `Delete record ${rec.id}`}
                           className="p-2 rounded-lg text-terracotta hover:bg-terracotta-soft transition-colors disabled:opacity-50"
                           title={lang === 'vi' ? 'Xóa hồ sơ' : 'Delete record'}
@@ -432,7 +458,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 : 'Synced Student Accounts on Server'}
             </h2>
             <span className="px-3 py-1 rounded-full bg-stage text-cream-light text-xs font-extrabold">
-              {profiles.length} {lang === 'vi' ? 'tài khoản' : 'accounts'}
+              {profiles.length}{' '}
+              {lang === 'vi'
+                ? 'tài khoản'
+                : profiles.length === 1
+                ? 'account'
+                : 'accounts'}
             </span>
           </div>
           {profiles.length === 0 ? (

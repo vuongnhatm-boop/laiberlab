@@ -32,6 +32,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  const busyRef = useRef(busy);
+  onCancelRef.current = onCancel;
+  busyRef.current = busy;
 
   useEffect(() => {
     if (!open) return;
@@ -42,10 +46,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     }, 0);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape' && !busyRef.current) {
         e.preventDefault();
         e.stopPropagation();
-        onCancel();
+        onCancelRef.current();
         return;
       }
       if (e.key !== 'Tab' || !dialogRef.current) return;
@@ -55,12 +59,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (!active || !dialogRef.current.contains(active) || active === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (!active || !dialogRef.current.contains(active) || active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -68,11 +77,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('keydown', handleKeyDown, true);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+      if (previousFocusRef.current && document.body.contains(previousFocusRef.current)) {
         previousFocusRef.current.focus();
       }
     };
-  }, [open, busy, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -136,7 +145,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             disabled={busy}
             onClick={onConfirm}
             className={`felt-btn font-bold text-sm px-5 py-2.5 text-cream-light disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stage ${
-              danger ? 'bg-terracotta-dark hover:bg-terracotta' : 'bg-stage hover:bg-stage-mid'
+              danger ? 'bg-terracotta-dark' : 'bg-stage hover:bg-stage-mid'
             }`}
           >
             {confirmLabel}
